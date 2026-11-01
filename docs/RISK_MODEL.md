@@ -84,7 +84,7 @@ Default policy: CNIC masked, phone masked, name pseudonymized, email hashed (sal
 | `cnic` | `PK_CNIC` | 0.99 | 0.30 |
 | `email` | `EMAIL_ADDRESS` | 0.79 | 0.08 |
 | `phone` | `PK_PHONE` | 0.76 | 0.15 |
-| `name` | `PERSON` | 0.71 | 0.11 |
+| `name` | `PERSON` | 0.70 | 0.11 |
 | `salary` | `SALARY` | 0.64 | 0.09 |
 | `age` | `AGE` | 0.45 | 0.06 |
 | `city` | `CITY` | 0.33 | 0.09 |
@@ -92,7 +92,7 @@ Default policy: CNIC masked, phone masked, name pseudonymized, email hashed (sal
 
 Result: **95 (Critical) before** and **27 (Medium) after**. The acceptance targets are at least 76 before and at most 50 after. The project brief's reference figures (about 92 and about 26) differ only because they assumed slightly different detection confidences.
 
-After protection the residual risk comes from the CNIC area prefix (five digits stay visible), the unprotected department column and the 03xx phone number that masking cannot disguise as well as the +92 form. Choosing **Maximum privacy** in the interface removes those too.
+The table above was produced by running the pipeline, and the test suite asserts the headline scores within a few points. After protection the residual risk comes from the CNIC area prefix (the five visible digits still differ in every row, so uniqueness stays at 1), the department column that the default policy leaves alone, and the masked phone numbers, which split into two format groups.
 
 ## Limits
 
