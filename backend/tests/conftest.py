@@ -47,6 +47,12 @@ def lookup_attempts(forbid_outbound_lookups: list[str]) -> list[str]:
     return forbid_outbound_lookups
 
 
+# --- Async ---
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
 # --- Time ---
 class FakeClock:
     def __init__(self) -> None:

@@ -19,17 +19,35 @@ from app.api.v1.schemas.files import (
     SheetOut,
     TablePreviewOut,
 )
+from app.api.v1.schemas.jobs import (
+    DecryptOut,
+    DownloadOut,
+    JobOut,
+    ProcessDownloadsOut,
+    ProcessEncryptOut,
+    RiskSummaryOut,
+)
+from app.core.security import artifact_filenames
 from app.domain.entities import (
     AppliedPolicy,
     ColumnPolicy,
     DetectedEntity,
+    Job,
     ProtectionOptions,
     RiskAssessment,
 )
-from app.domain.enums import EntityType
+from app.domain.enums import EntityType, RiskLevel
 from app.domain.errors import ValidationFailed
-from app.services.results import AnalysisResult, PreviewResult, ProtectPreviewResult
+from app.services.results import (
+    AnalysisResult,
+    DecryptResult,
+    PreviewResult,
+    ProcessResult,
+    ProtectPreviewResult,
+)
 from app.services.workflow import ProtectionRequest
+
+API_PREFIX = "/api/v1"
 
 
 # --- Requests ---
@@ -118,6 +136,75 @@ def protect_preview_to_out(result: ProtectPreviewResult) -> ProtectPreviewOut:
         policy_applied=[applied_out(item) for item in result.applied],
         risk_before=risk_out(result.risk_before),
         risk_after=risk_out(result.risk_after),
+    )
+
+
+# --- Jobs ---
+def _risk_summary(score: int | None, level: RiskLevel | None) -> RiskSummaryOut | None:
+    if score is None or level is None:
+        return None
+    return RiskSummaryOut(score=score, level=level)
+
+
+def job_to_out(job: Job) -> JobOut:
+    return JobOut(
+        job_id=job.job_id,
+        kind=job.kind,
+        status=job.status,
+        source_name=job.source_name,
+        output_name=job.output_name,
+        format=job.file_format,
+        rows=job.rows,
+        columns=job.columns,
+        risk_before=_risk_summary(job.risk_before, job.risk_before_level),
+        risk_after=_risk_summary(job.risk_after, job.risk_after_level),
+        key_expires_at=job.key_expires_at,
+        file_expires_at=job.file_expires_at,
+        created_at=job.created_at,
+    )
+
+
+def process_to_out(result: ProcessResult) -> ProcessEncryptOut:
+    job = result.job
+    encrypted_name, key_name, audit_name = artifact_filenames(job.output_name)
+    base = f"{API_PREFIX}/jobs/{job.job_id}"
+    return ProcessEncryptOut(
+        job_id=job.job_id,
+        status=job.status,
+        rows_processed=result.rows_processed,
+        risk_before=risk_out(result.risk_before),
+        risk_after=risk_out(result.risk_after),
+        policy_applied=[applied_out(item) for item in result.applied],
+        protected_preview=TablePreviewOut(
+            columns=list(result.protected_columns), rows=result.protected_preview
+        ),
+        downloads=ProcessDownloadsOut(
+            encrypted=DownloadOut(
+                url=f"{base}/encrypted", filename=encrypted_name, size_bytes=result.encrypted_size
+            ),
+            key=DownloadOut(url=f"{base}/key", filename=key_name, size_bytes=result.key_size),
+            audit=DownloadOut(
+                url=f"{base}/audit", filename=audit_name, size_bytes=result.audit_size
+            ),
+        ),
+        key_expires_at=job.key_expires_at or job.file_expires_at,
+        file_expires_at=job.file_expires_at,
+    )
+
+
+def decrypt_to_out(result: DecryptResult) -> DecryptOut:
+    job = result.job
+    return DecryptOut(
+        job_id=job.job_id,
+        filename=job.output_name,
+        format=result.file_format,
+        row_count=result.row_count,
+        columns=list(result.columns),
+        preview=TablePreviewOut(columns=list(result.columns), rows=result.preview_rows),
+        expires_at=job.file_expires_at,
+        download=DownloadOut(
+            url=f"{API_PREFIX}/jobs/{job.job_id}/decrypted", filename=job.output_name
+        ),
     )
 
 
