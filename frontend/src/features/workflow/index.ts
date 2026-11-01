@@ -1,6 +1,9 @@
+export { StepFrame } from './components/StepFrame';
+export { WorkflowRail } from './components/WorkflowRail';
 export {
   DEFAULT_OPTIONS,
   STEP_ORDER,
+  buildProtectRequest,
   overridesPayload,
   policyPayload,
   reachableSteps,

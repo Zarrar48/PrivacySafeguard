@@ -29,6 +29,24 @@ const SIZES: Record<ButtonSize, string> = {
   lg: 'min-h-12 px-6 text-base',
 };
 
+export function buttonStyles({
+  variant = 'primary',
+  size = 'md',
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}): string {
+  return cn(
+    'inline-flex items-center justify-center gap-2 rounded-md font-semibold leading-none transition-[transform,box-shadow,background-color,border-color] duration-[120ms] ease-out select-none',
+    'disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none',
+    VARIANTS[variant],
+    SIZES[size],
+    className,
+  );
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -45,13 +63,7 @@ export function Button({
       type={type}
       disabled={disabled === true || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md font-semibold leading-none transition-[transform,box-shadow,background-color,border-color] duration-[120ms] ease-out select-none',
-        'disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none',
-        VARIANTS[variant],
-        SIZES[size],
-        className,
-      )}
+      className={buttonStyles({ variant, size, className })}
       {...rest}
     >
       {loading ? (

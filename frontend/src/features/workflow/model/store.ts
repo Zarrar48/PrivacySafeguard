@@ -7,6 +7,7 @@ import type {
   Override,
   PolicyItem,
   ProcessEncryptResponse,
+  ProtectRequest,
   ProtectionMethod,
 } from '@/types/api';
 
@@ -153,4 +154,18 @@ export function reachableSteps(
   if (state.analysis) reachable.push('risk', 'protect', 'encrypt');
   if (state.result) reachable.push('download');
   return reachable;
+}
+
+export function buildProtectRequest(
+  state: Pick<WorkflowState, 'file' | 'overrides' | 'policy' | 'options'>,
+): ProtectRequest {
+  return {
+    sheet: state.file?.selected_sheet ?? null,
+    overrides: overridesPayload(state.overrides),
+    policy: policyPayload(state.policy),
+    options: {
+      salted_hash: state.options.saltedHash,
+      redaction_text: state.options.redactionText,
+    },
+  };
 }

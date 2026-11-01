@@ -1,0 +1,62 @@
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import { Button } from '@/components/ui/Button';
+
+export interface StepFrameProps {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  onBack?: () => void;
+  backLabel?: string;
+  onNext?: () => void;
+  nextLabel?: string;
+  nextDisabled?: boolean;
+}
+
+export function StepFrame({
+  title,
+  description,
+  children,
+  onBack,
+  backLabel = 'Back',
+  onNext,
+  nextLabel = 'Continue',
+  nextDisabled = false,
+}: StepFrameProps) {
+  return (
+    <section aria-labelledby="step-title" className="flex flex-col gap-6">
+      <header className="flex max-w-prose flex-col gap-1">
+        <h2 id="step-title" tabIndex={-1} className="text-3xl outline-none">
+          {title}
+        </h2>
+        {description && <p className="text-muted">{description}</p>}
+      </header>
+      {children}
+      {(onBack ?? onNext) && (
+        <footer className="rule flex flex-wrap items-center justify-between gap-3 border-x-0 border-b-0 border-line pt-5">
+          {onBack ? (
+            <Button
+              variant="ghost"
+              icon={<ArrowLeft aria-hidden className="size-4" strokeWidth={1.75} />}
+              onClick={onBack}
+            >
+              {backLabel}
+            </Button>
+          ) : (
+            <span />
+          )}
+          {onNext && (
+            <Button
+              disabled={nextDisabled}
+              icon={<ArrowRight aria-hidden className="size-4" strokeWidth={1.75} />}
+              onClick={onNext}
+            >
+              {nextLabel}
+            </Button>
+          )}
+        </footer>
+      )}
+    </section>
+  );
+}

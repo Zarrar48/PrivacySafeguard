@@ -11,6 +11,7 @@ export interface RailStep {
   label: string;
   icon: ReactNode;
   state: RailState;
+  available?: boolean;
 }
 
 export interface SideRailProps {
@@ -72,14 +73,16 @@ export function SideRail({ steps, onSelect, busy = false }: SideRailProps) {
               )}
               <button
                 type="button"
-                disabled={step.state === 'todo'}
+                disabled={step.state === 'todo' && step.available !== true}
                 aria-current={step.state === 'active' ? 'step' : undefined}
                 onClick={() => {
                   onSelect(step.id);
                 }}
                 className={cn(
                   'flex min-h-11 w-full items-center gap-3 rounded-md py-1.5 pr-3 text-left font-semibold',
-                  step.state === 'todo' ? 'cursor-not-allowed text-muted' : 'hover:bg-sunken',
+                  step.state === 'todo' && step.available !== true
+                    ? 'cursor-not-allowed text-muted'
+                    : 'hover:bg-sunken',
                 )}
               >
                 <Node step={step} />
