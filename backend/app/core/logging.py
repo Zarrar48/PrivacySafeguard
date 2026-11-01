@@ -6,6 +6,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+QUIET_LOGGERS = ("presidio-analyzer", "httpx", "httpcore", "spacy", "asyncio")
 
 # --- Redaction ---
 REDACTED = "[redacted]"
@@ -58,3 +59,5 @@ def configure_logging(level: str = "INFO") -> None:
         logger = logging.getLogger(name)
         logger.handlers.clear()
         logger.propagate = True
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.ERROR)
