@@ -34,6 +34,24 @@ Object.defineProperty(window.HTMLElement.prototype, 'hasPointerCapture', {
   value: () => false,
 });
 
+Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', {
+  configurable: true,
+  get: () => 400,
+});
+Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', {
+  configurable: true,
+  get: () => 900,
+});
+
+Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', {
+  configurable: true,
+  get: () => 400,
+});
+Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', {
+  configurable: true,
+  get: () => 900,
+});
+
 afterEach(() => {
   cleanup();
   clearToasts();

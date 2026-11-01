@@ -3,6 +3,9 @@ import { Route, Routes } from 'react-router-dom';
 
 import { Skeleton } from '@/components/feedback/Skeleton';
 
+const HomePage = lazy(() => import('@/pages/HomePage'));
+const ProtectPage = lazy(() => import('@/pages/ProtectPage'));
+const DecryptPage = lazy(() => import('@/pages/DecryptPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const KitPage = import.meta.env.DEV ? lazy(() => import('@/pages/KitPage')) : null;
 
@@ -19,6 +22,9 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/protect" element={<ProtectPage />} />
+        <Route path="/decrypt" element={<DecryptPage />} />
         {KitPage && <Route path="/__kit" element={<KitPage />} />}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
