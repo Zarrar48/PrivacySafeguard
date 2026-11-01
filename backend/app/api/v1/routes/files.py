@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, File, Form, Query, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import (
@@ -10,6 +10,7 @@ from app.api.deps import (
     ProtectPreviewServiceDep,
     UploadServiceDep,
 )
+from app.api.rate_limit import enforce_rate_limit
 from app.api.uploads import read_limited
 from app.api.v1.mappers import (
     analysis_to_out,
@@ -30,7 +31,12 @@ EMPTY_ANALYZE = AnalyzeIn()
 EMPTY_PROTECT = ProtectIn()
 
 
-@router.post("/upload", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload",
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload and inspect a CSV or Excel file",
+    dependencies=[Depends(enforce_rate_limit)],
+)
 async def upload_file(
     container: ContainerDep,
     service: UploadServiceDep,
@@ -42,7 +48,7 @@ async def upload_file(
     return preview_to_summary(result)
 
 
-@router.get("/{file_id}/preview")
+@router.get("/{file_id}/preview", summary="Preview a file or another sheet")
 async def preview_file(
     file_id: str,
     service: UploadServiceDep,
@@ -53,7 +59,7 @@ async def preview_file(
     return preview_to_summary(result)
 
 
-@router.post("/{file_id}/analyze")
+@router.post("/{file_id}/analyze", summary="Detect sensitive data and score the risk")
 async def analyze_file(
     file_id: str,
     service: AnalyzeServiceDep,
@@ -63,7 +69,10 @@ async def analyze_file(
     return analysis_to_out(result)
 
 
-@router.post("/{file_id}/protect-preview")
+@router.post(
+    "/{file_id}/protect-preview",
+    summary="Preview protected rows and the projected risk",
+)
 async def protect_preview(
     file_id: str,
     service: ProtectPreviewServiceDep,
@@ -73,7 +82,10 @@ async def protect_preview(
     return protect_preview_to_out(result)
 
 
-@router.post("/{file_id}/process-encrypt")
+@router.post(
+    "/{file_id}/process-encrypt",
+    summary="Detect, protect and encrypt a file",
+)
 async def process_encrypt(
     file_id: str,
     service: ProcessEncryptServiceDep,
@@ -83,7 +95,9 @@ async def process_encrypt(
     return process_to_out(result)
 
 
-@router.delete("/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{file_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete an uploaded file now"
+)
 async def delete_file(file_id: str, service: UploadServiceDep) -> Response:
     await run_in_threadpool(service.delete, file_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

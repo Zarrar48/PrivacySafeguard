@@ -7,7 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.errors import error_body
 from app.core.logging import request_id_var
-from app.domain.errors import DomainError, ValidationFailed
+from app.domain.errors import DomainError, FileTooLarge, ValidationFailed
 
 STATUS_BY_CODE: dict[str, int] = {
     "unsupported_file_type": 415,
@@ -50,6 +50,8 @@ async def handle_http_error(_: Request, error: Exception) -> JSONResponse:
         return error_response("method_not_allowed", METHOD_NOT_ALLOWED_MESSAGE, 405)
     if status_code == 404:
         return error_response("not_found", NOT_FOUND_MESSAGE, 404)
+    if status_code == 413:
+        return error_response(FileTooLarge.code, FileTooLarge.message, 413)
     if status_code < 500:
         return error_response(ValidationFailed.code, ValidationFailed.message, status_code)
     return error_response("internal_error", DomainError.message, status_code)

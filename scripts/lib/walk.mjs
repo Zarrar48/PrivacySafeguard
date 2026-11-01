@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 
 const skippedDirs = new Set([
   'node_modules',
+  'vendor',
   '.git',
   '.venv',
   'dist',
