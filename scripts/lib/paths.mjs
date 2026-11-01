@@ -13,3 +13,9 @@ export const venvBin = join(venvDir, isWindows ? 'Scripts' : 'bin');
 export function venvExecutable(name) {
   return join(venvBin, isWindows ? `${name}.exe` : name);
 }
+
+// --- npm invocation ---
+export function npmInvocation(args) {
+  if (isWindows) return ['cmd.exe', ['/d', '/s', '/c', ['npm', ...args].join(' ')]];
+  return ['npm', args];
+}

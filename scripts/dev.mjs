@@ -1,7 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
-import { backendDir, frontendDir, isWindows, venvExecutable } from './lib/paths.mjs';
+import {
+  backendDir,
+  frontendDir,
+  isWindows,
+  npmInvocation,
+  venvExecutable,
+} from './lib/paths.mjs';
 
 const target = process.argv[2];
 const children = [];
@@ -66,7 +72,8 @@ function startBackend() {
 }
 
 function startFrontend() {
-  start('frontend', 'npm', ['run', 'dev'], { cwd: frontendDir, shell: isWindows });
+  const [command, args] = npmInvocation(['run', 'dev']);
+  start('frontend', command, args, { cwd: frontendDir });
 }
 
 process.on('SIGINT', () => stopAll(0));

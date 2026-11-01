@@ -2,7 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { backendDir, frontendDir, isWindows, root, venvDir, venvExecutable } from './lib/paths.mjs';
+import {
+  backendDir,
+  frontendDir,
+  isWindows,
+  npmInvocation,
+  root,
+  venvDir,
+  venvExecutable,
+} from './lib/paths.mjs';
 
 const REQUIRED_PYTHON = '3.13';
 
@@ -64,7 +72,8 @@ function ensureStorage() {
 
 // --- Frontend ---
 function setupFrontend() {
-  run('npm', ['ci'], { cwd: frontendDir, shell: isWindows });
+  const [command, args] = npmInvocation(['ci']);
+  run(command, args, { cwd: frontendDir });
 }
 
 checkNode();

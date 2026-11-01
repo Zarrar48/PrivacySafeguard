@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.api.deps import build_container  # noqa: E402
 from app.core.config import Settings  # noqa: E402
+from app.infrastructure.detection import HybridEntityDetector, PresidioValueAnalyzer  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +75,19 @@ def client(settings: Settings, clock: FakeClock) -> Iterator[TestClient]:
     container = build_container(settings, clock=clock)
     with TestClient(create_app(settings, container)) as test_client:
         yield test_client
+
+
+# --- Detection ---
+@pytest.fixture(scope="session")
+def presidio_analyzer() -> PresidioValueAnalyzer:
+    analyzer = PresidioValueAnalyzer("en_core_web_sm")
+    analyzer.warm_up()
+    return analyzer
+
+
+@pytest.fixture(scope="session")
+def detector(presidio_analyzer: PresidioValueAnalyzer) -> HybridEntityDetector:
+    return HybridEntityDetector(presidio_analyzer, 1000)
 
 
 # --- Sample data ---
