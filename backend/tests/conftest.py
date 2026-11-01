@@ -71,8 +71,10 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def client(settings: Settings, clock: FakeClock) -> Iterator[TestClient]:
-    container = build_container(settings, clock=clock)
+def client(
+    settings: Settings, clock: FakeClock, detector: HybridEntityDetector
+) -> Iterator[TestClient]:
+    container = build_container(settings, clock=clock, detector=detector)
     with TestClient(create_app(settings, container)) as test_client:
         yield test_client
 

@@ -140,11 +140,12 @@ class ProtectionPolicy:
 @dataclass(frozen=True, slots=True)
 class AppliedPolicy:
     column: str
-    entity_type: EntityType
+    entity_type: EntityType | None
     requested_method: ProtectionMethod
     applied_method: ProtectionMethod
     params: Mapping[str, str]
     fallback: bool
+    salted: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

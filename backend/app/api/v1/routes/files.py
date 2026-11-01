@@ -1,16 +1,30 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
+from fastapi import APIRouter, Body, File, Form, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.deps import ContainerDep, UploadServiceDep
+from app.api.deps import (
+    AnalyzeServiceDep,
+    ContainerDep,
+    ProtectPreviewServiceDep,
+    UploadServiceDep,
+)
 from app.api.uploads import read_limited
-from app.api.v1.mappers import preview_to_summary
+from app.api.v1.mappers import (
+    analysis_to_out,
+    overrides_from,
+    preview_to_summary,
+    protect_preview_to_out,
+    protection_request_from,
+)
+from app.api.v1.schemas.analysis import AnalyzeIn, AnalyzeOut, ProtectIn, ProtectPreviewOut
 from app.api.v1.schemas.files import FileSummaryOut
 
 router = APIRouter(prefix="/files", tags=["files"])
 
 PREVIEW_LIMIT_MAX = 200
+EMPTY_ANALYZE = AnalyzeIn()
+EMPTY_PROTECT = ProtectIn()
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -34,6 +48,26 @@ async def preview_file(
 ) -> FileSummaryOut:
     result = await run_in_threadpool(service.preview, file_id, sheet, limit)
     return preview_to_summary(result)
+
+
+@router.post("/{file_id}/analyze")
+async def analyze_file(
+    file_id: str,
+    service: AnalyzeServiceDep,
+    body: Annotated[AnalyzeIn, Body()] = EMPTY_ANALYZE,
+) -> AnalyzeOut:
+    result = await run_in_threadpool(service.analyze, file_id, body.sheet, overrides_from(body))
+    return analysis_to_out(result)
+
+
+@router.post("/{file_id}/protect-preview")
+async def protect_preview(
+    file_id: str,
+    service: ProtectPreviewServiceDep,
+    body: Annotated[ProtectIn, Body()] = EMPTY_PROTECT,
+) -> ProtectPreviewOut:
+    result = await run_in_threadpool(service.preview, file_id, protection_request_from(body))
+    return protect_preview_to_out(result)
 
 
 @router.delete("/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
