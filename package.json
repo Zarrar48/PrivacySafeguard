@@ -20,7 +20,7 @@
     "lint": "npm run lint:backend && npm run lint:frontend && npm run lint:repo",
     "lint:backend": "node scripts/backend.mjs ruff check . && node scripts/backend.mjs ruff format --check . && node scripts/backend.mjs lint-imports",
     "lint:frontend": "npm --prefix frontend run lint",
-    "lint:repo": "node scripts/check-no-gradient.mjs && node scripts/check-comments.mjs",
+    "lint:repo": "node scripts/check-no-gradient.mjs && node scripts/check-comments.mjs && node scripts/check-contrast.mjs",
     "typecheck": "npm run typecheck:backend && npm run typecheck:frontend",
     "typecheck:backend": "node scripts/backend.mjs mypy app",
     "typecheck:frontend": "npm --prefix frontend run typecheck",

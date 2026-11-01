@@ -198,7 +198,7 @@ export function EntityTable({
               })),
             ]}
           />
-          <div className="rule overflow-x-auto rounded-md border-ink bg-surface">
+          <div className="rule relative overflow-x-auto rounded-md border-ink bg-surface">
             <table className="w-full min-w-[52rem] border-collapse text-left">
               <caption className="sr-only">Detected sensitive columns</caption>
               <thead className="bg-sunken text-sm">

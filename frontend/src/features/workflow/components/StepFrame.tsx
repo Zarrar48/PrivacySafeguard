@@ -25,7 +25,10 @@ export function StepFrame({
   nextDisabled = false,
 }: StepFrameProps) {
   return (
-    <section aria-labelledby="step-title" className="flex flex-col gap-6">
+    <section
+      aria-labelledby="step-title"
+      className="flex animate-[rise-in_200ms_var(--ease-out)_both] flex-col gap-6"
+    >
       <header className="flex max-w-prose flex-col gap-1">
         <h2 id="step-title" tabIndex={-1} className="text-3xl outline-none">
           {title}

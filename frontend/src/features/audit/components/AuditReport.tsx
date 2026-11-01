@@ -69,7 +69,7 @@ export function AuditReport({ report }: { report: AuditReportData }) {
       </Section>
 
       <Section title="Protection applied">
-        <div className="rule overflow-x-auto rounded-md border-ink bg-surface">
+        <div className="rule relative overflow-x-auto rounded-md border-ink bg-surface">
           <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
             <caption className="sr-only">Protection applied per column</caption>
             <thead className="bg-sunken">

@@ -17,6 +17,7 @@
   --color-ok: var(--success);
   --color-caution: var(--warning);
   --color-caution-fill: var(--warning-fill);
+  --color-on-caution: var(--on-warning-fill);
   --color-bad: var(--danger);
   --color-risk-low: var(--risk-low);
   --color-risk-medium: var(--risk-medium);

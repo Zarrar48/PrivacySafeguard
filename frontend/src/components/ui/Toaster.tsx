@@ -32,7 +32,7 @@ export function Toaster() {
           </Toast.Description>
           <Toast.Close
             aria-label="Dismiss"
-            className="grid size-9 place-items-center rounded-md hover:bg-sunken"
+            className="grid size-11 place-items-center rounded-md hover:bg-sunken"
           >
             <X aria-hidden className="size-4" strokeWidth={1.75} />
           </Toast.Close>

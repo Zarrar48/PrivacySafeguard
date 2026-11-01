@@ -20,29 +20,27 @@ function ColumnHeader({ profile, name }: { profile: ColumnProfile | undefined; n
   if (!profile) return <span className="font-semibold">{name}</span>;
   return (
     <>
-      <span className="flex items-center gap-1">
-        <span className="truncate font-semibold">{name}</span>
-        <Popover
-          trigger={
-            <button
-              type="button"
-              aria-label={`Statistics for ${name}`}
-              className="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-surface"
-            >
-              <Info aria-hidden className="size-3.5" strokeWidth={1.75} />
-            </button>
-          }
-        >
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-muted">Type</dt>
-            <dd className="font-semibold">{profile.dtype}</dd>
-            <dt className="text-muted">Missing</dt>
-            <dd className="font-semibold tabular">{formatCount(profile.missing)}</dd>
-            <dt className="text-muted">Unique</dt>
-            <dd className="font-semibold tabular">{formatCount(profile.unique)}</dd>
-          </dl>
-        </Popover>
-      </span>
+      <Popover
+        trigger={
+          <button
+            type="button"
+            aria-label={`Statistics for ${name}`}
+            className="flex min-h-11 w-full items-center justify-between gap-1 rounded-sm text-left hover:bg-surface"
+          >
+            <span className="truncate font-semibold">{name}</span>
+            <Info aria-hidden className="size-3.5 shrink-0 text-muted" strokeWidth={1.75} />
+          </button>
+        }
+      >
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <dt className="text-muted">Type</dt>
+          <dd className="font-semibold">{profile.dtype}</dd>
+          <dt className="text-muted">Missing</dt>
+          <dd className="font-semibold tabular">{formatCount(profile.missing)}</dd>
+          <dt className="text-muted">Unique</dt>
+          <dd className="font-semibold tabular">{formatCount(profile.unique)}</dd>
+        </dl>
+      </Popover>
       <Chip className="w-fit px-2 py-0 text-[11px]">{profile.dtype}</Chip>
     </>
   );

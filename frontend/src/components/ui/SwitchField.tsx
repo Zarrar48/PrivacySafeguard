@@ -29,7 +29,7 @@ export function SwitchField({
         onCheckedChange={onCheckedChange}
         disabled={disabled}
         aria-describedby={description ? `${id}-description` : undefined}
-        className="rule relative mt-0.5 h-7 w-12 shrink-0 rounded-full border-ink bg-sunken transition-colors duration-[120ms] data-[state=checked]:bg-brand disabled:cursor-not-allowed disabled:opacity-55"
+        className="rule relative mt-0.5 h-7 w-12 shrink-0 after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']  rounded-full border-ink bg-sunken transition-colors duration-[120ms] data-[state=checked]:bg-brand disabled:cursor-not-allowed disabled:opacity-55"
       >
         <Switch.Thumb className="rule block size-5 translate-x-0.5 rounded-full border-ink bg-surface transition-transform duration-[120ms] data-[state=checked]:translate-x-[22px]" />
       </Switch.Root>
