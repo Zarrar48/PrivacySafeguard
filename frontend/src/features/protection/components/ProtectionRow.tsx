@@ -114,6 +114,9 @@ export function ProtectionRow({ entity, choice, before, after, onChange }: Prote
         <span className="font-mono font-semibold">{entity.column}</span>
         <span className="text-sm text-muted">{ENTITY_LABEL[entity.entity_type]}</span>
         <Chip>{CATEGORY_LABEL[entity.category]}</Chip>
+        {choice.method !== 'none' && (
+          <Stamp key={choice.method} label="PROTECTED" tone="success" tilt={2} />
+        )}
       </div>
       <SegmentedControl
         label={`Protection for ${entity.column}`}

@@ -46,8 +46,8 @@ export function SegmentedControl<T extends string>({
           value={option.value}
           disabled={option.disabled}
           className={cn(
-            'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-semibold text-fg transition-colors duration-[120ms] hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-brand data-[state=checked]:text-on-brand',
-            iconOnly && 'min-h-11 min-w-11 px-0',
+            'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-semibold text-fg transition-colors duration-[120ms] hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-brand data-[state=checked]:text-on-brand',
+            iconOnly && 'min-w-11 px-0',
           )}
         >
           {option.icon}

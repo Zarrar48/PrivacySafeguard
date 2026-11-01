@@ -14,6 +14,7 @@
   --warning: #8a5a00;
   --warning-fill: #f2b33d;
   --danger: #b42323;
+  --on-warning-fill: #0a1a2f;
   --risk-low: #17703d;
   --risk-medium: #8a5a00;
   --risk-high: #a8470a;
@@ -47,6 +48,7 @@
     --warning: #f2b33d;
     --warning-fill: #f2b33d;
     --danger: #ff8a80;
+    --on-warning-fill: #0a1a2f;
     --risk-low: #5bd58b;
     --risk-medium: #f2b33d;
     --risk-high: #ffa05c;
@@ -74,6 +76,7 @@
   --warning: #f2b33d;
   --warning-fill: #f2b33d;
   --danger: #ff8a80;
+  --on-warning-fill: #0a1a2f;
   --risk-low: #5bd58b;
   --risk-medium: #f2b33d;
   --risk-high: #ffa05c;

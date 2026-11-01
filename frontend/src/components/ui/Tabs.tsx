@@ -18,7 +18,7 @@ export function TabsTrigger({ className, ...rest }: ComponentProps<typeof RadixT
   return (
     <RadixTabs.Trigger
       className={cn(
-        'min-h-10 rounded-sm px-4 text-sm font-semibold text-fg transition-colors duration-[120ms] hover:bg-surface data-[state=active]:bg-brand data-[state=active]:text-on-brand',
+        'min-h-11 rounded-sm px-4 text-sm font-semibold text-fg transition-colors duration-[120ms] hover:bg-surface data-[state=active]:bg-brand data-[state=active]:text-on-brand',
         className,
       )}
       {...rest}

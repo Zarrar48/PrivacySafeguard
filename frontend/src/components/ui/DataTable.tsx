@@ -15,7 +15,7 @@ export interface DataTableProps {
 }
 
 const ROW_HEIGHT = 38;
-const HEADER_HEIGHT = 64;
+const HEADER_HEIGHT = 76;
 const FIRST_COLUMN_WIDTH = 168;
 
 export function DataTable({
