@@ -50,6 +50,42 @@ Each entry records the decision, the alternatives considered and the reason.
 - **Alternatives:** Base error classes in `app/core`.
 - **Reason:** The domain must not import `core`, and services need to raise domain errors without touching infrastructure or the API.
 
+## D-010: Fuzzy NLP types need header agreement
+
+- **Decision:** `PERSON`, `LOCATION` and `DATE_TIME` evidence from spaCy is ignored when the header carries a hint for a different kind of field. Pattern-based types (`PK_CNIC`, `PK_PHONE`, `EMAIL_ADDRESS`, `PHONE_NUMBER`) are always trusted.
+- **Alternatives:** Trust every Presidio result; down-weight fuzzy results.
+- **Reason:** `en_core_web_sm` labels single tokens unpredictably (`Sargodha` came back as `PERSON`, `AI` as `LOCATION`). A `city` or `department` column must not be pseudonymized as names.
+
+## D-011: Detection sampling and cost control
+
+- **Decision:** Columns are sampled with an even stride (default 1000 values), duplicates are analysed once, at most 150 unique values and 300 characters each reach spaCy, and columns already resolved by deterministic rules (age, salary, date of birth, city, gender) skip spaCy.
+- **Alternatives:** Analyse every sampled value; random sampling.
+- **Reason:** Keeps analysis of a 100k-row file in seconds, and stays deterministic between runs.
+
+## D-012: CSV parsing is strict about extra fields
+
+- **Decision:** `pandas.read_csv` runs with `index_col=False` and `ParserWarning` raised as an error, so rows wider than the header are rejected as `invalid_file`. Short rows are padded with empty cells.
+- **Alternatives:** Let pandas infer an implicit index.
+- **Reason:** Without this a wide first data row silently turns leading columns into an index and drops data.
+
+## D-013: xlrd stays for `.xls`
+
+- **Decision:** Keep `xlrd` 2.0.2 as pinned. Pandas 3 emits a deprecation warning for the engine.
+- **Alternatives:** `python-calamine`.
+- **Reason:** The build prompt pins xlrd and it still works. Switching engines is a one-line change when pandas removes xlrd.
+
+## D-014: Line endings
+
+- **Decision:** `.gitattributes` forces `eol=lf` for text files.
+- **Alternatives:** Keep `text=auto` and rely on each developer's `core.autocrlf`.
+- **Reason:** Prettier, ruff and the repository checks give identical results on Windows, macOS and Linux.
+
+## D-015: Extra entity weights
+
+- **Decision:** `DATE_TIME` uses sensitivity 0.30 alongside the prompt's extensions (`LOCATION` 0.40, `GENDER` 0.30, `SENSITIVE_ATTRIBUTE` 0.65).
+- **Alternatives:** Treat unlabelled dates like exact dates of birth (0.70).
+- **Reason:** A generic timestamp column identifies a person far less than a date of birth.
+
 ## D-009: Network lock in the test suite
 
 - **Decision:** pytest runs with `--allow-hosts=127.0.0.1,::1`, and a fixture records any non-loopback connection attempt and fails the run.
