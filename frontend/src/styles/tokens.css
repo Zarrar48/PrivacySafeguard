@@ -1,0 +1,86 @@
+:root,
+[data-theme='light'] {
+  --bg: #f3f4ee;
+  --surface: #ffffff;
+  --surface-2: #ebede5;
+  --border: #d5d9cc;
+  --border-strong: #0a1a2f;
+  --text: #0a1a2f;
+  --text-muted: #46576b;
+  --primary: #0b6f66;
+  --on-primary: #ffffff;
+  --primary-hover: #095d55;
+  --success: #17703d;
+  --warning: #8a5a00;
+  --warning-fill: #f2b33d;
+  --danger: #b42323;
+  --risk-low: #17703d;
+  --risk-medium: #8a5a00;
+  --risk-high: #a8470a;
+  --risk-critical: #b42323;
+  --risk-low-fill: #17703d;
+  --risk-medium-fill: #f2b33d;
+  --risk-high-fill: #a8470a;
+  --risk-critical-fill: #b42323;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --rule: 1.5px;
+  --shadow-raised: 4px 4px 0 var(--border-strong);
+  --shadow-pressed: 2px 2px 0 var(--border-strong);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #07111f;
+    --surface: #0d1b2e;
+    --surface-2: #13253b;
+    --border: #223650;
+    --border-strong: #e8eef5;
+    --text: #e8eef5;
+    --text-muted: #9db0c4;
+    --primary: #2dd4bf;
+    --on-primary: #04201c;
+    --primary-hover: #5eead4;
+    --success: #5bd58b;
+    --warning: #f2b33d;
+    --warning-fill: #f2b33d;
+    --danger: #ff8a80;
+    --risk-low: #5bd58b;
+    --risk-medium: #f2b33d;
+    --risk-high: #ffa05c;
+    --risk-critical: #ff8a80;
+    --risk-low-fill: #5bd58b;
+    --risk-medium-fill: #f2b33d;
+    --risk-high-fill: #ffa05c;
+    --risk-critical-fill: #ff8a80;
+    color-scheme: dark;
+  }
+}
+
+[data-theme='dark'] {
+  --bg: #07111f;
+  --surface: #0d1b2e;
+  --surface-2: #13253b;
+  --border: #223650;
+  --border-strong: #e8eef5;
+  --text: #e8eef5;
+  --text-muted: #9db0c4;
+  --primary: #2dd4bf;
+  --on-primary: #04201c;
+  --primary-hover: #5eead4;
+  --success: #5bd58b;
+  --warning: #f2b33d;
+  --warning-fill: #f2b33d;
+  --danger: #ff8a80;
+  --risk-low: #5bd58b;
+  --risk-medium: #f2b33d;
+  --risk-high: #ffa05c;
+  --risk-critical: #ff8a80;
+  --risk-low-fill: #5bd58b;
+  --risk-medium-fill: #f2b33d;
+  --risk-high-fill: #ffa05c;
+  --risk-critical-fill: #ff8a80;
+  color-scheme: dark;
+}
