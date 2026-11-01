@@ -7,13 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api import health
 from app.api.deps import Container, build_container
+from app.api.docs import mount_docs
 from app.api.error_handlers import register_error_handlers
-from app.api.middleware import RequestContextMiddleware
+from app.api.middleware import BodySizeLimitMiddleware, RequestContextMiddleware
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.infrastructure.scheduling import PeriodicSweeper
 
+MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 DESCRIPTION = (
     "Local-first API that detects, protects and encrypts sensitive data in CSV and Excel files. "
     "Nothing leaves your machine."
@@ -39,9 +41,13 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         version=__version__,
         description=DESCRIPTION,
         lifespan=lifespan,
+        docs_url=None,
         redoc_url=None,
     )
     app.state.container = container or build_container(settings)
+    app.add_middleware(
+        BodySizeLimitMiddleware, limit=settings.max_upload_bytes + MULTIPART_OVERHEAD_BYTES
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -52,6 +58,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     )
     register_error_handlers(app)
     app.include_router(health.router)
+    mount_docs(app)
     app.include_router(api_router)
     return app
 

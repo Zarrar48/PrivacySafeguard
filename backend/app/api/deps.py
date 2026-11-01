@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from app.api.rate_limit import SlidingWindowLimiter
 from app.core.config import Settings
 from app.domain.ports import Clock, EntityDetector, IdGenerator
 from app.infrastructure.crypto import FernetCipher
@@ -38,6 +39,7 @@ class Container:
     decryption: DecryptService
     jobs: JobService
     cleanup: CleanupService
+    limiter: SlidingWindowLimiter
 
 
 def build_detector(settings: Settings) -> EntityDetector:
@@ -84,6 +86,9 @@ def build_container(
         decryption=DecryptService(reader, cipher, files, jobs, clock, ids, settings),
         jobs=JobService(files, jobs, keys, clock, settings),
         cleanup=CleanupService(files, jobs, keys, clock),
+        limiter=SlidingWindowLimiter(
+            settings.rate_limit_per_minute, now=lambda: clock.now().timestamp()
+        ),
     )
 
 

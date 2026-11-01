@@ -14,7 +14,7 @@
     "dev:backend": "node scripts/dev.mjs backend",
     "dev:frontend": "node scripts/dev.mjs frontend",
     "test": "npm run test:backend && npm run test:frontend",
-    "test:backend": "node scripts/backend.mjs python -m pytest",
+    "test:backend": "node scripts/backend.mjs python -m pytest --cov --cov-fail-under=80 && node scripts/coverage-gate.mjs",
     "test:frontend": "npm --prefix frontend run test",
     "e2e": "npm --prefix frontend run e2e",
     "lint": "npm run lint:backend && npm run lint:frontend && npm run lint:repo",

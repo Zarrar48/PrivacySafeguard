@@ -110,6 +110,18 @@ Each entry records the decision, the alternatives considered and the reason.
 - **Alternatives:** Keep it until the file TTL.
 - **Reason:** The build prompt asks for a one-time download of the decrypted dataset.
 
+## D-020: Swagger UI is vendored
+
+- **Decision:** `swagger-ui-dist` 5.34.1 (Apache-2.0) is copied into `backend/app/api/static/vendor/swagger/` and `/docs` is served from `/docs-assets`. ReDoc is disabled.
+- **Alternatives:** FastAPI's default page, which loads Swagger UI from jsDelivr; a PyPI wrapper package.
+- **Reason:** The local-only rule forbids runtime CDN requests, and the browser would make them when you open `/docs`. Vendored files are skipped by the repository checks.
+
+## D-021: Request limits
+
+- **Decision:** A body-size middleware rejects requests larger than `PG_MAX_UPLOAD_MB` plus 1 MiB of multipart overhead, using the declared `Content-Length` when present and counting bytes otherwise. A per-client sliding window (`PG_RATE_LIMIT_PER_MINUTE`, default 60) limits `upload` and `decrypt` only, keyed by the socket address and never by `X-Forwarded-For`.
+- **Alternatives:** Rely on the in-route size check; trust proxy headers.
+- **Reason:** The route check alone runs after the body is already buffered. Forwarded headers are spoofable and this is a single-user tool.
+
 ## D-009: Network lock in the test suite
 
 - **Decision:** pytest runs with `--allow-hosts=127.0.0.1,::1`, and a fixture records any non-loopback connection attempt and fails the run.
