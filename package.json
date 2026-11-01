@@ -1,0 +1,31 @@
+{
+  "name": "privacyguard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Detect, protect and encrypt sensitive data in CSV and Excel files. Local only.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:backend": "node scripts/dev.mjs backend",
+    "dev:frontend": "node scripts/dev.mjs frontend",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "node scripts/backend.mjs python -m pytest",
+    "test:frontend": "npm --prefix frontend run test",
+    "e2e": "npm --prefix frontend run e2e",
+    "lint": "npm run lint:backend && npm run lint:frontend && npm run lint:repo",
+    "lint:backend": "node scripts/backend.mjs ruff check . && node scripts/backend.mjs ruff format --check . && node scripts/backend.mjs lint-imports",
+    "lint:frontend": "npm --prefix frontend run lint",
+    "lint:repo": "node scripts/check-no-gradient.mjs && node scripts/check-comments.mjs",
+    "typecheck": "npm run typecheck:backend && npm run typecheck:frontend",
+    "typecheck:backend": "node scripts/backend.mjs mypy app",
+    "typecheck:frontend": "npm --prefix frontend run typecheck",
+    "build": "npm --prefix frontend run build",
+    "audit": "node scripts/backend.mjs pip-audit && npm --prefix frontend audit --omit=dev",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build && npm run audit"
+  }
+}

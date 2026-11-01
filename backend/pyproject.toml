@@ -1,0 +1,45 @@
+[project]
+name = "privacyguard-backend"
+version = "1.0.0"
+description = "PrivacyGuard backend: detect, protect and encrypt sensitive data locally."
+requires-python = ">=3.13"
+license = { text = "MIT" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "C4", "PT", "RUF", "S", "ERA", "PL"]
+ignore = ["N818", "PLR0913", "PLR2004", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311", "PLR0915"]
+"app/infrastructure/detection/**" = ["S311"]
+
+[tool.ruff.lint.pylint]
+max-args = 8
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app"]
+
+[[tool.mypy.overrides]]
+module = ["presidio_analyzer.*", "spacy.*", "tldextract.*", "xlrd.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --allow-hosts=127.0.0.1,::1"
+markers = ["slow: tests that load the NLP model"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
