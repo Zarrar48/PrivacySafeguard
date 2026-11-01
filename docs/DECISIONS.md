@@ -86,6 +86,30 @@ Each entry records the decision, the alternatives considered and the reason.
 - **Alternatives:** Treat unlabelled dates like exact dates of birth (0.70).
 - **Reason:** A generic timestamp column identifies a person far less than a date of birth.
 
+## D-016: Masked phone numbers get a leading apostrophe in CSV
+
+- **Decision:** The formula-injection guard from the build prompt is applied to every output cell, so the default mask `+92 3** *******` is written to CSV as `'+92 3** *******`. Excel output stores the same cell as a string with no apostrophe. The audit counts these cells.
+- **Alternatives:** Exempt masked phone numbers; mask phones without the leading `+`.
+- **Reason:** A cell starting with `+` is a formula to Excel and LibreOffice. Skipping the guard for one entity would reintroduce the risk the guard exists for.
+
+## D-017: Expired items leave tombstones for 24 hours
+
+- **Decision:** When an upload or job expires, its data and key are deleted at once but a small metadata record stays for 24 hours so the API can answer `410 expired`. After that the record is removed and the id answers `404`.
+- **Alternatives:** Delete everything immediately (always `404`); keep records forever.
+- **Reason:** The build prompt requires `410` for expired items, and a bounded tombstone keeps `storage/` from growing.
+
+## D-018: Processing consumes the upload
+
+- **Decision:** `process-encrypt` deletes the uploaded original after the outputs are stored. A second call with the same `file_id` answers `404`. A failed call leaves the upload in place so it can be retried.
+- **Alternatives:** Keep the original until it expires.
+- **Reason:** The build prompt requires the original to be deleted immediately after processing.
+
+## D-019: Decrypted downloads are single use
+
+- **Decision:** `GET /jobs/{id}/decrypted` deletes the restored file as it serves it. A second request answers `410`.
+- **Alternatives:** Keep it until the file TTL.
+- **Reason:** The build prompt asks for a one-time download of the decrypted dataset.
+
 ## D-009: Network lock in the test suite
 
 - **Decision:** pytest runs with `--allow-hosts=127.0.0.1,::1`, and a fixture records any non-loopback connection attempt and fails the run.

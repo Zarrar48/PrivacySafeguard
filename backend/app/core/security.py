@@ -34,3 +34,8 @@ def sanitize_stem(name: str) -> str:
     stem = cleaned.rsplit(".", 1)[0] if "." in cleaned else cleaned
     stem = stem.strip(" .-")
     return stem[:MAX_DISPLAY_NAME] or FALLBACK_NAME
+
+
+def artifact_filenames(output_name: str) -> tuple[str, str, str]:
+    stem = sanitize_stem(output_name)
+    return f"{stem}.pguard", f"{stem}.key", f"{stem}.audit.json"

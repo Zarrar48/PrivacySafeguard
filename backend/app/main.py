@@ -12,6 +12,7 @@ from app.api.middleware import RequestContextMiddleware
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.infrastructure.scheduling import PeriodicSweeper
 
 DESCRIPTION = (
     "Local-first API that detects, protects and encrypts sensitive data in CSV and Excel files. "
@@ -20,8 +21,14 @@ DESCRIPTION = (
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    yield
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    container: Container = app.state.container
+    sweeper = PeriodicSweeper(container.cleanup.sweep)
+    await sweeper.start()
+    try:
+        yield
+    finally:
+        await sweeper.stop()
 
 
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:

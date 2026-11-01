@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.api.deps import (
     AnalyzeServiceDep,
     ContainerDep,
+    ProcessEncryptServiceDep,
     ProtectPreviewServiceDep,
     UploadServiceDep,
 )
@@ -14,11 +15,13 @@ from app.api.v1.mappers import (
     analysis_to_out,
     overrides_from,
     preview_to_summary,
+    process_to_out,
     protect_preview_to_out,
     protection_request_from,
 )
 from app.api.v1.schemas.analysis import AnalyzeIn, AnalyzeOut, ProtectIn, ProtectPreviewOut
 from app.api.v1.schemas.files import FileSummaryOut
+from app.api.v1.schemas.jobs import ProcessEncryptOut
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -68,6 +71,16 @@ async def protect_preview(
 ) -> ProtectPreviewOut:
     result = await run_in_threadpool(service.preview, file_id, protection_request_from(body))
     return protect_preview_to_out(result)
+
+
+@router.post("/{file_id}/process-encrypt")
+async def process_encrypt(
+    file_id: str,
+    service: ProcessEncryptServiceDep,
+    body: Annotated[ProtectIn, Body()] = EMPTY_PROTECT,
+) -> ProcessEncryptOut:
+    result = await run_in_threadpool(service.process, file_id, protection_request_from(body))
+    return process_to_out(result)
 
 
 @router.delete("/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
