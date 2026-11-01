@@ -138,6 +138,13 @@ def test_protect_preview_applies_default_policy(
     assert len(body["policy_applied"]) == 8
 
 
+def test_sample_csv_headline_scores(client: TestClient, sample_csv_bytes: bytes) -> None:
+    file_id = upload(client, sample_csv_bytes)
+    body = client.post(f"/api/v1/files/{file_id}/protect-preview", json={}).json()
+    assert 92 <= body["risk_before"]["score"] <= 98
+    assert 24 <= body["risk_after"]["score"] <= 30
+
+
 def test_protect_preview_honours_requested_policy(
     client: TestClient, sample_csv_bytes: bytes
 ) -> None:
