@@ -101,7 +101,7 @@ jobs:
           grep --ignore-case "^content-security-policy:" headers.txt
           curl --fail --silent --show-error --output /dev/null \
             --form "file=@sample_data/sample.csv" http://127.0.0.1:8080/api/v1/files/upload
-          head --bytes=12582912 /dev/zero > too-large.csv
+          truncate --size=210M too-large.csv
           status=$(curl --silent --output too-large.json --write-out "%{http_code}" \
             --form "file=@too-large.csv" http://127.0.0.1:8080/api/v1/files/upload)
           test "$status" = "413"
