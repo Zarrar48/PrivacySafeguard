@@ -7,7 +7,7 @@ from typing import Literal
 import pandas as pd
 
 from app.domain.entities import Dataset, ReadResult, SheetInfo
-from app.domain.enums import FileFormat
+from app.domain.enums import TEXT_FORMATS, FileFormat
 from app.domain.errors import (
     ColumnLimitExceeded,
     EmptyDataset,
@@ -20,7 +20,12 @@ ZIP_MAGIC = b"PK\x03\x04"
 OLE_MAGIC = bytes.fromhex("D0CF11E0A1B11AE1")
 MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 CSV_ENCODINGS = ("utf-8-sig", "utf-8", "cp1252")
-CSV_DELIMITERS = (",", ";", "\t")
+CSV_DELIMITERS = (",", ";", "\t", "|")
+DEFAULT_DELIMITER: dict[FileFormat, str] = {
+    FileFormat.CSV: ",",
+    FileFormat.TSV: "\t",
+    FileFormat.TXT: "\t",
+}
 BINARY_PROBE_BYTES = 65536
 
 
@@ -38,7 +43,9 @@ def clean_column_names(raw_names: list[object]) -> tuple[str, ...]:
     return tuple(names)
 
 
-def frame_to_dataset(frame: pd.DataFrame, file_format: FileFormat, sheet: str | None) -> Dataset:
+def frame_to_dataset(
+    frame: pd.DataFrame, file_format: FileFormat, sheet: str | None, delimiter: str | None = None
+) -> Dataset:
     names = clean_column_names(list(frame.columns))
     frame = frame.copy()
     frame.columns = pd.Index(names)
@@ -46,7 +53,9 @@ def frame_to_dataset(frame: pd.DataFrame, file_format: FileFormat, sheet: str | 
         name: [str(value) for value in frame.iloc[:, position].fillna("").tolist()]
         for position, name in enumerate(names)
     }
-    return Dataset(columns=names, data=data, source_format=file_format, sheet=sheet)
+    return Dataset(
+        columns=names, data=data, source_format=file_format, sheet=sheet, delimiter=delimiter
+    )
 
 
 class TabularReader:
@@ -55,14 +64,14 @@ class TabularReader:
         self._max_columns = max_columns
 
     def read(self, data: bytes, file_format: FileFormat, sheet: str | None) -> ReadResult:
-        if file_format is FileFormat.CSV:
-            return self._read_csv(data)
+        if file_format in TEXT_FORMATS:
+            return self._read_text(data, file_format)
         return self._read_excel(data, file_format, sheet)
 
-    # --- CSV ---
-    def _read_csv(self, data: bytes) -> ReadResult:
+    # --- Delimited text ---
+    def _read_text(self, data: bytes, file_format: FileFormat) -> ReadResult:
         text = self._decode(data)
-        delimiter = self._detect_delimiter(text)
+        delimiter = self._detect_delimiter(text, DEFAULT_DELIMITER[file_format])
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", pd.errors.ParserWarning)
@@ -78,7 +87,7 @@ class TabularReader:
             raise EmptyDataset from None
         except (pd.errors.ParserError, pd.errors.ParserWarning, ValueError):
             raise InvalidFile from None
-        dataset = self._finalize(frame, FileFormat.CSV, None)
+        dataset = self._finalize(frame, file_format, None, delimiter)
         return ReadResult(dataset=dataset, sheets=())
 
     @staticmethod
@@ -93,9 +102,9 @@ class TabularReader:
         raise InvalidFile
 
     @staticmethod
-    def _detect_delimiter(text: str) -> str:
+    def _detect_delimiter(text: str, default: str) -> str:
         first_line = text.split("\n", 1)[0]
-        best, best_count = ",", 1
+        best, best_count = default, 1
         for delimiter in CSV_DELIMITERS:
             try:
                 fields = next(csv.reader([first_line], delimiter=delimiter), [])
@@ -154,11 +163,17 @@ class TabularReader:
             raise InvalidFile
 
     # --- Shared ---
-    def _finalize(self, frame: pd.DataFrame, file_format: FileFormat, sheet: str | None) -> Dataset:
+    def _finalize(
+        self,
+        frame: pd.DataFrame,
+        file_format: FileFormat,
+        sheet: str | None,
+        delimiter: str | None = None,
+    ) -> Dataset:
         if len(frame.columns) == 0 or len(frame) == 0:
             raise EmptyDataset
         if len(frame.columns) > self._max_columns:
             raise ColumnLimitExceeded
         if len(frame) > self._max_rows:
             raise RowLimitExceeded
-        return frame_to_dataset(frame, file_format, sheet)
+        return frame_to_dataset(frame, file_format, sheet, delimiter)

@@ -5,7 +5,7 @@ import secrets
 from pathlib import Path
 
 ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
-SUBDIRECTORIES = ("uploads", "jobs", "outputs", "keys")
+SUBDIRECTORIES = ("uploads", "jobs", "outputs", "vault")
 
 
 # --- Identifiers ---
@@ -20,7 +20,7 @@ class StorageLayout:
         self.uploads = root / "uploads"
         self.jobs = root / "jobs"
         self.outputs = root / "outputs"
-        self.keys = root / "keys"
+        self.vault = root / "vault"
 
     def ensure(self) -> None:
         for name in SUBDIRECTORIES:

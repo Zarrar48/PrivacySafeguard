@@ -18,6 +18,13 @@ STATUS_BY_CODE: dict[str, int] = {
     "job_not_found": 404,
     "expired": 410,
     "decryption_failed": 400,
+    "nothing_to_decrypt": 422,
+    "no_key": 404,
+    "vault_locked": 401,
+    "unlock_failed": 401,
+    "unlock_not_set_up": 409,
+    "history_entry_not_found": 404,
+    "saved_key_not_found": 404,
     "rate_limited": 429,
     "internal_error": 500,
 }

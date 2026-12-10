@@ -34,17 +34,32 @@ class RiskLevel(StrEnum):
 
 class ProtectionMethod(StrEnum):
     NONE = "none"
-    MASK = "mask"
-    REDACT = "redact"
-    PSEUDONYMIZE = "pseudonymize"
-    HASH = "hash"
-    GENERALIZE = "generalize"
+    FERNET = "fernet"
+    RSA = "rsa"
+    SAES = "saes"
+    VIGENERE = "vigenere"
+    MONOALPHABETIC = "monoalphabetic"
+
+
+CIPHER_METHODS: tuple[ProtectionMethod, ...] = (
+    ProtectionMethod.FERNET,
+    ProtectionMethod.RSA,
+    ProtectionMethod.SAES,
+    ProtectionMethod.VIGENERE,
+    ProtectionMethod.MONOALPHABETIC,
+)
+LEGACY_METHODS: dict[str, ProtectionMethod] = {"encrypt": ProtectionMethod.FERNET}
 
 
 class FileFormat(StrEnum):
     CSV = "csv"
+    TSV = "tsv"
+    TXT = "txt"
     XLSX = "xlsx"
     XLS = "xls"
+
+
+TEXT_FORMATS = frozenset({FileFormat.CSV, FileFormat.TSV, FileFormat.TXT})
 
 
 class JobKind(StrEnum):
@@ -58,6 +73,6 @@ class JobStatus(StrEnum):
 
 
 class OutputKind(StrEnum):
-    ENCRYPTED = "encrypted"
+    PROTECTED = "protected"
     AUDIT = "audit"
     DECRYPTED = "decrypted"
