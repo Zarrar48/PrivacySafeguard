@@ -16,7 +16,7 @@ function UploadStep() {
   return (
     <StepFrame
       title="Upload a file"
-      description="Choose a CSV or Excel file. It is read on this computer and never sent anywhere else."
+      description="Choose a CSV, TSV, text or Excel file. It is read on this computer and never sent anywhere else."
       onNext={
         file
           ? () => {
@@ -141,7 +141,7 @@ function DownloadStep() {
   return (
     <StepFrame
       title="Your files are ready"
-      description="Download all three. The key and the file expire on their own, and you can purge them sooner."
+      description="Download the files. The protected file expires on its own and you can purge it sooner; the key stays in your key history."
     >
       <DownloadCenter result={result} />
       <div className="flex flex-col gap-4">
@@ -175,7 +175,7 @@ export default function ProtectPage() {
   return (
     <div className="flex flex-col gap-8">
       <h1 className="text-4xl">Protect & Encrypt</h1>
-      <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <aside aria-label="Progress" className="lg:sticky lg:top-24 lg:self-start">
           <WorkflowRail busy={busy} />
         </aside>

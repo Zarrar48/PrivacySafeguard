@@ -83,6 +83,7 @@ export function Dropzone({
                 size="sm"
                 aria-label={`Remove ${file.name}`}
                 disabled={disabled}
+                className="size-11 shrink-0 px-0"
                 icon={<X aria-hidden className="size-4" strokeWidth={1.75} />}
                 onClick={() => {
                   setError(null);

@@ -21,7 +21,7 @@ const LABEL: Record<LockState, string> = {
   failed: 'Decryption failed',
 };
 
-export function LockIndicator({ state }: { state: LockState }) {
+export function LockIndicator({ state, className }: { state: LockState; className?: string }) {
   const open = state === 'unlocked';
   return (
     <motion.div
@@ -34,6 +34,7 @@ export function LockIndicator({ state }: { state: LockState }) {
       className={cn(
         'rule grid size-20 shrink-0 place-items-center rounded-lg border-ink shadow-raised',
         STATE_CLASS[state],
+        className,
       )}
     >
       {open ? (

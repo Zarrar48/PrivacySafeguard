@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useCopy } from '@/hooks/useCopy';
 import { useCountdown } from '@/hooks/useCountdown';
+import { useCompactLayout } from '@/hooks/useMediaQuery';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { setThemePreference, useTheme } from '@/hooks/useTheme';
 
@@ -58,6 +59,32 @@ describe('useTheme', () => {
       result.current.setPreference('light');
     });
     expect(result.current.preference).toBe('light');
+  });
+});
+
+describe('useCompactLayout', () => {
+  it('follows the screen width as it changes and stops listening on unmount', () => {
+    let matches = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return matches;
+      },
+      media: query,
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const { result, unmount } = renderHook(() => useCompactLayout());
+    expect(result.current).toBe(false);
+    act(() => {
+      matches = true;
+      listeners.forEach((listener) => {
+        listener();
+      });
+    });
+    expect(result.current).toBe(true);
+    unmount();
+    expect(listeners.size).toBe(0);
   });
 });
 

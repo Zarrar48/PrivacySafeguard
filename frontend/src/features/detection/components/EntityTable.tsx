@@ -7,6 +7,7 @@ import { Chip } from '@/components/ui/Chip';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { SelectField } from '@/components/ui/SelectField';
 import { Stamp } from '@/components/ui/Stamp';
+import { useCompactLayout } from '@/hooks/useMediaQuery';
 import { formatCount, formatPercent } from '@/lib/format';
 import { CATEGORY_LABEL, ENTITY_LABEL, ENTITY_TYPES, STAMP_LABEL } from '@/lib/labels';
 import type { Category, DetectedEntity, EntityType } from '@/types/api';
@@ -42,16 +43,73 @@ function ConfidenceBar({ value }: { value: number }) {
   );
 }
 
-function DetectedRow({
-  entity,
-  disabled,
-  onOverride,
-}: {
+interface EntityProps {
   entity: DetectedEntity;
   disabled?: boolean;
   onOverride: EntityTableProps['onOverride'];
-}) {
-  const tone = entity.category === 'critical_identifier' ? 'danger' : 'brand';
+}
+
+function ChangeControls({ entity, disabled, onOverride }: EntityProps) {
+  return (
+    <>
+      <SelectField
+        hideLabel
+        label={`Entity type for ${entity.column}`}
+        value={entity.entity_type === 'PHONE_NUMBER' ? 'PK_PHONE' : entity.entity_type}
+        disabled={disabled}
+        options={ENTITY_OPTIONS}
+        onValueChange={(next) => {
+          onOverride(entity.column, next as EntityType);
+        }}
+        className="flex-1"
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={disabled}
+        aria-label={`Mark ${entity.column} as not sensitive`}
+        icon={<EyeOff aria-hidden className="size-4" strokeWidth={1.75} />}
+        onClick={() => {
+          onOverride(entity.column, null);
+        }}
+      >
+        Not sensitive
+      </Button>
+    </>
+  );
+}
+
+function stampTone(entity: DetectedEntity): 'danger' | 'brand' {
+  return entity.category === 'critical_identifier' ? 'danger' : 'brand';
+}
+
+function DetectedCard({ entity, disabled, onOverride }: EntityProps) {
+  return (
+    <li className="rule flex flex-col gap-4 rounded-md border-ink bg-surface p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="mr-1 font-mono text-base font-semibold break-all">{entity.column}</h3>
+        <Stamp label={STAMP_LABEL[entity.entity_type]} tone={stampTone(entity)} />
+        <Chip>{CATEGORY_LABEL[entity.category]}</Chip>
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
+        <dt className="text-muted">Confidence</dt>
+        <dd>
+          <ConfidenceBar value={entity.confidence} />
+        </dd>
+        <dt className="text-muted">Cells</dt>
+        <dd className="font-semibold tabular">{formatCount(entity.occurrence_count)}</dd>
+        <dt className="text-muted">Sample</dt>
+        <dd className="font-mono break-all">{entity.masked_sample}</dd>
+      </dl>
+      <div className="flex flex-col gap-2">
+        <ChangeControls entity={entity} disabled={disabled} onOverride={onOverride} />
+      </div>
+    </li>
+  );
+}
+
+function DetectedRow({ entity, disabled, onOverride }: EntityProps) {
+  const tone = stampTone(entity);
   return (
     <tr className="align-middle">
       <th
@@ -73,29 +131,7 @@ function DetectedRow({
       <td className="px-3 py-3 font-mono text-sm">{entity.masked_sample}</td>
       <td className="px-3 py-3">
         <div className="flex min-w-56 flex-col items-stretch gap-2">
-          <SelectField
-            hideLabel
-            label={`Entity type for ${entity.column}`}
-            value={entity.entity_type === 'PHONE_NUMBER' ? 'PK_PHONE' : entity.entity_type}
-            disabled={disabled}
-            options={ENTITY_OPTIONS}
-            onValueChange={(next) => {
-              onOverride(entity.column, next as EntityType);
-            }}
-            className="flex-1"
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            aria-label={`Mark ${entity.column} as not sensitive`}
-            icon={<EyeOff aria-hidden className="size-4" strokeWidth={1.75} />}
-            onClick={() => {
-              onOverride(entity.column, null);
-            }}
-          >
-            Not sensitive
-          </Button>
+          <ChangeControls entity={entity} disabled={disabled} onOverride={onOverride} />
         </div>
       </td>
     </tr>
@@ -130,7 +166,7 @@ function OtherColumns({
                 <span className="text-sm text-muted">Nothing sensitive found</span>
               )}
             </div>
-            <div className="flex min-w-72 items-end gap-2">
+            <div className="flex w-full items-end gap-2 sm:w-auto sm:min-w-72">
               <SelectField
                 hideLabel
                 label={`Treat ${name} as`}
@@ -172,6 +208,7 @@ export function EntityTable({
   onOverride,
 }: EntityTableProps) {
   const [filter, setFilter] = useState<Filter>('all');
+  const compact = useCompactLayout();
   const detected = new Set(entities.map((entity) => entity.column));
   const visible = entities.filter((entity) => filter === 'all' || entity.category === filter);
   const others = columns.filter((name) => !detected.has(name));
@@ -198,42 +235,58 @@ export function EntityTable({
               })),
             ]}
           />
-          <div className="rule relative overflow-x-auto rounded-md border-ink bg-surface">
-            <table className="w-full min-w-[52rem] border-collapse text-left">
-              <caption className="sr-only">Detected sensitive columns</caption>
-              <thead className="bg-sunken text-sm">
-                <tr>
-                  {[
-                    'Column',
-                    'Detected',
-                    'Category',
-                    'Confidence',
-                    'Cells',
-                    'Sample',
-                    'Change',
-                  ].map((heading, index) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className={`px-3 py-2 font-semibold ${index === 4 ? 'text-right' : ''}`}
-                    >
-                      {heading}
-                    </th>
+          {compact ? (
+            <ul
+              aria-label="Detected sensitive columns"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+            >
+              {visible.map((entity) => (
+                <DetectedCard
+                  key={entity.column}
+                  entity={entity}
+                  disabled={disabled}
+                  onOverride={onOverride}
+                />
+              ))}
+            </ul>
+          ) : (
+            <div className="rule relative overflow-x-auto rounded-md border-ink bg-surface">
+              <table className="w-full min-w-[52rem] border-collapse text-left">
+                <caption className="sr-only">Detected sensitive columns</caption>
+                <thead className="bg-sunken text-sm">
+                  <tr>
+                    {[
+                      'Column',
+                      'Detected',
+                      'Category',
+                      'Confidence',
+                      'Cells',
+                      'Sample',
+                      'Change',
+                    ].map((heading, index) => (
+                      <th
+                        key={heading}
+                        scope="col"
+                        className={`px-3 py-2 font-semibold ${index === 4 ? 'text-right' : ''}`}
+                      >
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {visible.map((entity) => (
+                    <DetectedRow
+                      key={entity.column}
+                      entity={entity}
+                      disabled={disabled}
+                      onOverride={onOverride}
+                    />
                   ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {visible.map((entity) => (
-                  <DetectedRow
-                    key={entity.column}
-                    entity={entity}
-                    disabled={disabled}
-                    onOverride={onOverride}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          )}
           {visible.length === 0 && (
             <p className="flex items-center gap-2 text-muted">
               <ScanSearch aria-hidden className="size-4" strokeWidth={1.75} />

@@ -51,7 +51,7 @@ export async function toApiError(error: unknown): Promise<ApiError> {
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '',
-  timeout: 120_000,
+  timeout: 600_000,
 });
 
 api.interceptors.response.use(

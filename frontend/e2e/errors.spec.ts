@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { truncate, writeFile } from 'node:fs/promises';
+
+import { expect, test } from './fixtures';
 
 import { SAMPLE_XLSX, uploadSample } from './helpers';
 
@@ -6,24 +8,23 @@ test.describe('upload errors', () => {
   test('rejects an unsupported file type before uploading', async ({ page }) => {
     await page.goto('/protect');
     await page.getByLabel('Drop a file here').setInputFiles({
-      name: 'notes.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('hello'),
+      name: 'notes.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.7'),
     });
     await expect(page.getByRole('alert')).toContainText(
-      'Only .csv, .xlsx and .xls files are supported',
+      'Only .csv, .tsv, .txt, .xlsx and .xls files are supported',
     );
     await expect(page.getByRole('heading', { name: 'Upload a file' })).toBeVisible();
   });
 
-  test('rejects a file over the size limit', async ({ page }) => {
+  test('rejects a file over the size limit', async ({ page }, testInfo) => {
+    const big = testInfo.outputPath('big.csv');
+    await writeFile(big, '');
+    await truncate(big, 201 * 1024 * 1024);
     await page.goto('/protect');
-    await page.getByLabel('Drop a file here').setInputFiles({
-      name: 'big.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.alloc(11 * 1024 * 1024, 'a'),
-    });
-    await expect(page.getByRole('alert')).toContainText('larger than 10 MB');
+    await page.getByLabel('Drop a file here').setInputFiles(big);
+    await expect(page.getByRole('alert')).toContainText('larger than 200 MB');
   });
 
   test('shows the backend message for a file that is not what it claims to be', async ({

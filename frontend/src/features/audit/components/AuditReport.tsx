@@ -5,7 +5,14 @@ import { Chip } from '@/components/ui/Chip';
 import { Stamp } from '@/components/ui/Stamp';
 import { useCopy } from '@/hooks/useCopy';
 import { formatCount, formatDateTime, formatPercent } from '@/lib/format';
-import { ENTITY_LABEL, LEVEL_LABEL, METHOD_LABEL, STAMP_LABEL } from '@/lib/labels';
+import {
+  ENTITY_LABEL,
+  FORMAT_LABEL,
+  LEVEL_LABEL,
+  METHOD_LABEL,
+  STAMP_LABEL,
+  TEACHING_CIPHERS,
+} from '@/lib/labels';
 import type { AuditReportData } from '@/types/api';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -28,13 +35,13 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 export function AuditReport({ report }: { report: AuditReportData }) {
   const { copied, copy } = useCopy();
-  const { source, risk, encryption, controls } = report;
+  const { source, risk, encryption, output, controls } = report;
   return (
     <div className="flex flex-col gap-8">
       <Section title="Source">
         <dl className="flex flex-wrap gap-x-8 gap-y-3">
           <Fact label="File">{source.filename}</Fact>
-          <Fact label="Format">{source.format}</Fact>
+          <Fact label="Format">{FORMAT_LABEL[source.format]}</Fact>
           {source.sheet && <Fact label="Sheet">{source.sheet}</Fact>}
           <Fact label="Rows">{formatCount(source.rows)}</Fact>
           <Fact label="Columns">{formatCount(source.columns)}</Fact>
@@ -52,16 +59,25 @@ export function AuditReport({ report }: { report: AuditReportData }) {
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {report.detection.map((item) => (
-              <li key={item.column} className="flex flex-wrap items-center gap-3 py-2">
-                <Stamp
-                  label={STAMP_LABEL[item.entity_type]}
-                  tone={item.category === 'critical_identifier' ? 'danger' : 'brand'}
-                />
-                <span className="font-mono font-semibold">{item.column}</span>
-                <span className="text-sm text-muted">{ENTITY_LABEL[item.entity_type]}</span>
-                <span className="text-sm">{formatPercent(item.confidence)} confidence</span>
-                <span className="text-sm tabular">{formatCount(item.occurrences)} cells</span>
-                <span className="ml-auto font-mono text-sm">{item.masked_sample}</span>
+              <li
+                key={item.column}
+                className="flex flex-wrap items-center gap-3 py-2 max-sm:flex-col max-sm:items-start max-sm:gap-1.5 max-sm:py-3"
+              >
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:contents">
+                  <Stamp
+                    label={STAMP_LABEL[item.entity_type]}
+                    tone={item.category === 'critical_identifier' ? 'danger' : 'brand'}
+                  />
+                  <span className="font-mono font-semibold break-all">{item.column}</span>
+                  <span className="text-sm text-muted">{ENTITY_LABEL[item.entity_type]}</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:contents">
+                  <span className="text-sm">{formatPercent(item.confidence)} confidence</span>
+                  <span className="text-sm tabular">{formatCount(item.occurrences)} cells</span>
+                  <span className="font-mono text-sm break-all sm:ml-auto">
+                    {item.masked_sample}
+                  </span>
+                </span>
               </li>
             ))}
           </ul>
@@ -70,7 +86,7 @@ export function AuditReport({ report }: { report: AuditReportData }) {
 
       <Section title="Protection applied">
         <div className="rule relative overflow-x-auto rounded-md border-ink bg-surface">
-          <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-left text-sm sm:min-w-[28rem]">
             <caption className="sr-only">Protection applied per column</caption>
             <thead className="bg-sunken">
               <tr>
@@ -78,7 +94,7 @@ export function AuditReport({ report }: { report: AuditReportData }) {
                   Column
                 </th>
                 <th scope="col" className="px-3 py-2">
-                  Method
+                  Cipher
                 </th>
                 <th scope="col" className="px-3 py-2">
                   Notes
@@ -94,13 +110,9 @@ export function AuditReport({ report }: { report: AuditReportData }) {
                   <td className="px-3 py-2">{METHOD_LABEL[item.method]}</td>
                   <td className="px-3 py-2">
                     <span className="flex flex-wrap gap-2">
-                      {item.fell_back_to_redact && (
-                        <Chip tone="warning">
-                          Generalize was not available, so values were redacted
-                        </Chip>
+                      {TEACHING_CIPHERS.has(item.method) && (
+                        <Chip tone="warning">Teaching cipher</Chip>
                       )}
-                      {item.salted === true && <Chip tone="success">Salted</Chip>}
-                      {item.salted === false && <Chip tone="warning">Unsalted</Chip>}
                     </span>
                   </td>
                 </tr>
@@ -111,23 +123,59 @@ export function AuditReport({ report }: { report: AuditReportData }) {
       </Section>
 
       <Section title="Encryption">
+        {encryption.keys.length > 0 ? (
+          <ul aria-label="Keys" className="flex flex-col gap-3">
+            {encryption.keys.map((key) => (
+              <li key={key.key_id}>
+                <dl className="flex flex-wrap gap-x-8 gap-y-1">
+                  <Fact label="Cipher">{METHOD_LABEL[key.algorithm]}</Fact>
+                  <Fact label="Key ID">
+                    <span className="font-mono">{key.key_id}</span>
+                  </Fact>
+                  <Fact label="How it works">{key.description}</Fact>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">No key, nothing was encrypted.</p>
+        )}
         <dl className="flex flex-wrap gap-x-8 gap-y-3">
-          <Fact label="Algorithm">{encryption.algorithm}</Fact>
-          <Fact label="Compression">{encryption.compression}</Fact>
-          <Fact label="Key expires">{formatDateTime(encryption.key_expires_at)}</Fact>
-          <Fact label="File expires">{formatDateTime(encryption.file_expires_at)}</Fact>
+          <Fact label="Keys saved to history">
+            {encryption.key_saved_to_history ? 'Yes' : 'No'}
+          </Fact>
+        </dl>
+        {encryption.encrypted_columns.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted">Encrypted columns</p>
+            <ul className="flex flex-wrap gap-2">
+              {encryption.encrypted_columns.map((column) => (
+                <li key={column}>
+                  <Chip className="font-mono">{column}</Chip>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Section>
+
+      <Section title="Output">
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          <Fact label="File">{output.filename}</Fact>
+          <Fact label="Format">{FORMAT_LABEL[output.format]}</Fact>
+          <Fact label="File expires">{formatDateTime(output.file_expires_at)}</Fact>
         </dl>
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <p className="text-sm text-muted">SHA-256 of the encrypted file</p>
-            <p className="font-mono text-sm break-all">{encryption.payload_sha256}</p>
+            <p className="text-sm text-muted">SHA-256 of the protected file</p>
+            <p className="font-mono text-sm break-all">{output.sha256}</p>
           </div>
           <Button
             variant="ghost"
             size="sm"
             icon={<Copy aria-hidden className="size-4" strokeWidth={1.75} />}
             onClick={() => {
-              void copy(encryption.payload_sha256);
+              void copy(output.sha256);
             }}
           >
             {copied ? 'Copied' : 'Copy hash'}

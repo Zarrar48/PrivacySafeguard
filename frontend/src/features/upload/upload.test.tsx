@@ -45,10 +45,10 @@ describe('FileDropzone', () => {
     const user = userEvent.setup({ applyAccept: false });
     await user.upload(
       screen.getByLabelText('Drop a file here'),
-      new File(['x'], 'notes.txt', { type: 'text/plain' }),
+      new File(['x'], 'report.pdf', { type: 'application/pdf' }),
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Only .csv, .xlsx and .xls files are supported',
+      'Only .csv, .tsv, .txt, .xlsx and .xls files are supported',
     );
     expect(post).not.toHaveBeenCalled();
   });
@@ -57,9 +57,9 @@ describe('FileDropzone', () => {
     vi.spyOn(api, 'post');
     renderWithProviders(<FileDropzone />);
     fireEvent.change(screen.getByLabelText('Drop a file here'), {
-      target: { files: [csv('huge.csv', 11 * 1024 * 1024)] },
+      target: { files: [csv('huge.csv', 201 * 1024 * 1024)] },
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('larger than 10 MB');
+    expect(await screen.findByRole('alert')).toHaveTextContent('larger than 200 MB');
   });
 
   it('shows the backend error and lets the user retry', async () => {

@@ -25,18 +25,7 @@ export const STEP_ORDER: StepId[] = [
 
 export interface PolicyChoice {
   method: ProtectionMethod;
-  params: Record<string, string>;
 }
-
-export interface ProtectionOptionsState {
-  saltedHash: boolean;
-  redactionText: string;
-}
-
-export const DEFAULT_OPTIONS: ProtectionOptionsState = {
-  saltedHash: true,
-  redactionText: 'REDACTED',
-};
 
 export interface WorkflowState {
   step: StepId;
@@ -44,7 +33,6 @@ export interface WorkflowState {
   analysis: AnalyzeResponse | null;
   overrides: Record<string, EntityType | null>;
   policy: Record<string, PolicyChoice>;
-  options: ProtectionOptionsState;
   result: ProcessEncryptResponse | null;
   setFile: (file: FileSummary) => void;
   replaceSheet: (file: FileSummary) => void;
@@ -52,7 +40,6 @@ export interface WorkflowState {
   setOverride: (column: string, entity: EntityType | null | undefined) => void;
   setPolicy: (column: string, choice: PolicyChoice) => void;
   replacePolicy: (policy: Record<string, PolicyChoice>) => void;
-  setOptions: (options: Partial<ProtectionOptionsState>) => void;
   setResult: (result: ProcessEncryptResponse) => void;
   goTo: (step: StepId) => void;
   reset: () => void;
@@ -64,16 +51,12 @@ const EMPTY = {
   analysis: null,
   overrides: {},
   policy: {},
-  options: DEFAULT_OPTIONS,
   result: null,
 };
 
 function suggestedPolicy(analysis: AnalyzeResponse): Record<string, PolicyChoice> {
   return Object.fromEntries(
-    analysis.suggested_policy.map((item) => [
-      item.column,
-      { method: item.method, params: item.params },
-    ]),
+    analysis.suggested_policy.map((item) => [item.column, { method: item.method }]),
   );
 }
 
@@ -119,9 +102,6 @@ export const useWorkflow = create<WorkflowState>()((set) => ({
   replacePolicy: (policy) => {
     set({ policy });
   },
-  setOptions: (options) => {
-    set((state) => ({ options: { ...state.options, ...options } }));
-  },
   setResult: (result) => {
     set({ result, step: 'download' });
   },
@@ -139,11 +119,7 @@ export function overridesPayload(overrides: Record<string, EntityType | null>): 
 }
 
 export function policyPayload(policy: Record<string, PolicyChoice>): PolicyItem[] {
-  return Object.entries(policy).map(([column, choice]) => ({
-    column,
-    method: choice.method,
-    params: choice.params,
-  }));
+  return Object.entries(policy).map(([column, choice]) => ({ column, method: choice.method }));
 }
 
 export function reachableSteps(
@@ -157,15 +133,11 @@ export function reachableSteps(
 }
 
 export function buildProtectRequest(
-  state: Pick<WorkflowState, 'file' | 'overrides' | 'policy' | 'options'>,
+  state: Pick<WorkflowState, 'file' | 'overrides' | 'policy'>,
 ): ProtectRequest {
   return {
     sheet: state.file?.selected_sheet ?? null,
     overrides: overridesPayload(state.overrides),
     policy: policyPayload(state.policy),
-    options: {
-      salted_hash: state.options.saltedHash,
-      redaction_text: state.options.redactionText,
-    },
   };
 }
