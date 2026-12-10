@@ -11,7 +11,7 @@ from app.infrastructure.storage.layout import (
 )
 
 OUTPUT_SUFFIX: dict[OutputKind, str] = {
-    OutputKind.ENCRYPTED: ".pguard",
+    OutputKind.PROTECTED: ".protected",
     OutputKind.AUDIT: ".audit.json",
     OutputKind.DECRYPTED: ".decrypted",
 }

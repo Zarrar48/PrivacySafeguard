@@ -77,5 +77,6 @@ modules =
     app.infrastructure.parsers
     app.infrastructure.detection
     app.infrastructure.crypto
+    app.infrastructure.auth
     app.infrastructure.storage
     app.infrastructure.scheduling

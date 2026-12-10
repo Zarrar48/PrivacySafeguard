@@ -7,6 +7,7 @@ from app.domain.entities import (
     ColumnProfile,
     DetectedEntity,
     Job,
+    KeyInfo,
     RiskAssessment,
     SheetInfo,
     UploadedFile,
@@ -51,8 +52,13 @@ class ProcessResult:
     applied: tuple[AppliedPolicy, ...]
     protected_columns: tuple[str, ...]
     protected_preview: list[list[str]]
-    encrypted_size: int
-    key_size: int
+    encrypted_columns: tuple[str, ...]
+    keys: tuple[KeyInfo, ...]
+    output_name: str
+    key_name: str
+    audit_name: str
+    protected_size: int
+    key_size: int | None
     audit_size: int
 
 
@@ -63,6 +69,8 @@ class DecryptResult:
     columns: tuple[str, ...]
     preview_rows: list[list[str]]
     row_count: int
+    decrypted_columns: tuple[str, ...]
+    decrypted_cells: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,5 +84,4 @@ class DownloadPayload:
 class SweepReport:
     expired_uploads: int
     expired_jobs: int
-    expired_keys: int
     swept_at: datetime

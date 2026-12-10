@@ -5,7 +5,6 @@ from app.domain.entities import (
     ColumnPolicy,
     Dataset,
     DetectedEntity,
-    ProtectionOptions,
     ProtectionPolicy,
     ProtectionResult,
     RiskAssessment,
@@ -13,9 +12,9 @@ from app.domain.entities import (
 )
 from app.domain.enums import EntityType
 from app.domain.errors import ValidationFailed
-from app.domain.policy import merge_policy, suggest_policy, validate_options, validate_policy
+from app.domain.policy import merge_policy, suggest_policy, validate_policy
 from app.domain.ports import EntityDetector
-from app.domain.protection import protect_dataset
+from app.domain.protection import Seal, protect_dataset
 from app.domain.risk import assess_risk, treatments_from
 from app.services.loader import DatasetLoader
 
@@ -25,7 +24,6 @@ class ProtectionRequest:
     sheet: str | None = None
     overrides: Mapping[str, EntityType | None] = field(default_factory=dict)
     policy: Sequence[ColumnPolicy] | None = None
-    options: ProtectionOptions = field(default_factory=ProtectionOptions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,13 +59,19 @@ class ProtectionWorkflow:
 
     # --- Protection ---
     def protect(
-        self, analyzed: AnalyzedDataset, request: ProtectionRequest, salt: bytes
+        self,
+        analyzed: AnalyzedDataset,
+        request: ProtectionRequest,
+        seal: Seal,
+        rows: int | None = None,
     ) -> ProtectedOutcome:
-        validate_options(request.options)
         requested = tuple(request.policy or ())
         validate_policy(requested, analyzed.dataset.columns)
         columns = merge_policy(suggest_policy(analyzed.entities), requested)
-        policy = ProtectionPolicy(columns, request.options)
-        result = protect_dataset(analyzed.dataset, analyzed.entities, policy, salt)
-        risk_after = assess_risk(result.dataset, analyzed.entities, treatments_from(result.applied))
+        policy = ProtectionPolicy(columns)
+        source = analyzed.dataset if rows is None else analyzed.dataset.head(rows)
+        result = protect_dataset(source, analyzed.entities, policy, seal)
+        risk_after = assess_risk(
+            analyzed.dataset, analyzed.entities, treatments_from(result.applied)
+        )
         return ProtectedOutcome(result, policy, risk_after)

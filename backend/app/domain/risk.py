@@ -15,13 +15,12 @@ from app.domain.profiling import non_empty
 
 EXPOSURE: dict[ProtectionMethod, float] = {
     ProtectionMethod.NONE: 1.00,
-    ProtectionMethod.GENERALIZE: 0.40,
-    ProtectionMethod.MASK: 0.30,
-    ProtectionMethod.PSEUDONYMIZE: 0.15,
-    ProtectionMethod.REDACT: 0.00,
+    ProtectionMethod.FERNET: 0.05,
+    ProtectionMethod.RSA: 0.05,
+    ProtectionMethod.SAES: 0.50,
+    ProtectionMethod.VIGENERE: 0.50,
+    ProtectionMethod.MONOALPHABETIC: 0.60,
 }
-SALTED_HASH_EXPOSURE = 0.10
-UNSALTED_HASH_EXPOSURE = 0.30
 PEAK_WEIGHT = 0.7
 SPREAD_WEIGHT = 0.3
 DRIVER_COUNT = 3
@@ -35,13 +34,10 @@ LEVEL_CEILINGS: tuple[tuple[int, RiskLevel], ...] = (
 @dataclass(frozen=True, slots=True)
 class Treatment:
     method: ProtectionMethod = ProtectionMethod.NONE
-    salted: bool = True
 
 
 # --- Factors ---
 def exposure_of(treatment: Treatment) -> float:
-    if treatment.method == ProtectionMethod.HASH:
-        return SALTED_HASH_EXPOSURE if treatment.salted else UNSALTED_HASH_EXPOSURE
     return EXPOSURE[treatment.method]
 
 
@@ -53,9 +49,7 @@ def level_for(score: int) -> RiskLevel:
 
 
 def treatments_from(applied: Sequence[AppliedPolicy]) -> dict[str, Treatment]:
-    return {
-        item.column: Treatment(item.applied_method, item.salted is not False) for item in applied
-    }
+    return {item.column: Treatment(item.method) for item in applied}
 
 
 # --- Assessment ---

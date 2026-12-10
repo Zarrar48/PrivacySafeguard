@@ -3,27 +3,12 @@ from datetime import timedelta
 from app.core.config import Settings
 from app.core.security import sanitize_filename
 from app.domain.entities import ReadResult, UploadedFile
-from app.domain.enums import FileFormat
-from app.domain.errors import EmptyDataset, FileNotFound, FileTooLarge, UnsupportedFileType
+from app.domain.errors import EmptyDataset, FileNotFound, FileTooLarge
+from app.domain.formats import format_from_name
 from app.domain.ports import Clock, DatasetReader, FileRepository, IdGenerator
 from app.domain.profiling import PREVIEW_ROWS, preview_rows, profile_columns
 from app.services.loader import DatasetLoader
 from app.services.results import PreviewResult
-
-EXTENSIONS: dict[str, FileFormat] = {
-    ".csv": FileFormat.CSV,
-    ".xlsx": FileFormat.XLSX,
-    ".xls": FileFormat.XLS,
-}
-
-
-def format_from_name(name: str) -> FileFormat:
-    dot = name.rfind(".")
-    extension = name[dot:].lower() if dot >= 0 else ""
-    try:
-        return EXTENSIONS[extension]
-    except KeyError:
-        raise UnsupportedFileType from None
 
 
 class UploadService:

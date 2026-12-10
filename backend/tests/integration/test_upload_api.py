@@ -62,7 +62,7 @@ def test_upload_xls(client: TestClient) -> None:
     assert body["row_count"] == 3
 
 
-@pytest.mark.parametrize("name", ["notes.txt", "macro.xlsm", "archive.zip", "noextension"])
+@pytest.mark.parametrize("name", ["notes.pdf", "macro.xlsm", "archive.zip", "noextension"])
 def test_upload_rejects_unsupported_types(client: TestClient, name: str) -> None:
     status, body = upload(client, name, b"a,b\n1,2\n")
     assert status == 415

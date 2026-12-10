@@ -1,21 +1,26 @@
 from dataclasses import replace
 
-from app.core.config import Settings
 from app.core.security import sanitize_stem
-from app.domain.bundle import key_file_bytes
+from app.domain.cells import key_file_bytes
 from app.domain.entities import Job
 from app.domain.enums import FileFormat, JobKind, JobStatus, OutputKind
-from app.domain.errors import Expired, JobNotFound
-from app.domain.ports import Clock, FileRepository, JobRepository, KeyRepository
+from app.domain.errors import Expired, JobNotFound, NoKey
+from app.domain.ports import Clock, FileRepository, HistoryRepository, JobRepository
 from app.services.results import DownloadPayload
 
 MEDIA_TYPES: dict[str, str] = {
-    "pguard": "application/octet-stream",
-    "key": "text/plain; charset=utf-8",
+    "key": "application/json",
     "audit": "application/json",
     FileFormat.CSV.value: "text/csv; charset=utf-8",
+    FileFormat.TSV.value: "text/tab-separated-values; charset=utf-8",
+    FileFormat.TXT.value: "text/plain; charset=utf-8",
     FileFormat.XLSX.value: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
+
+
+def media_type_for(filename: str) -> str:
+    extension = filename.rsplit(".", 1)[-1].lower()
+    return MEDIA_TYPES.get(extension, "application/octet-stream")
 
 
 class JobService:
@@ -23,15 +28,13 @@ class JobService:
         self,
         files: FileRepository,
         jobs: JobRepository,
-        keys: KeyRepository,
+        history: HistoryRepository,
         clock: Clock,
-        settings: Settings,
     ) -> None:
         self._files = files
         self._jobs = jobs
-        self._keys = keys
+        self._history = history
         self._clock = clock
-        self._settings = settings
 
     # --- Lookup ---
     def get(self, job_id: str) -> Job:
@@ -46,12 +49,12 @@ class JobService:
         return job
 
     # --- Downloads ---
-    def encrypted(self, job_id: str) -> DownloadPayload:
+    def protected(self, job_id: str) -> DownloadPayload:
         job = self._live(job_id, JobKind.ENCRYPT)
-        data = self._files.read_output(job_id, OutputKind.ENCRYPTED)
+        data = self._files.read_output(job_id, OutputKind.PROTECTED)
         if data is None:
             raise Expired
-        return DownloadPayload(data, job.output_name, MEDIA_TYPES["pguard"])
+        return DownloadPayload(data, job.output_name, media_type_for(job.output_name))
 
     def audit(self, job_id: str) -> DownloadPayload:
         job = self._live(job_id, JobKind.ENCRYPT)
@@ -59,22 +62,19 @@ class JobService:
         if data is None:
             raise Expired
         return DownloadPayload(
-            data, f"{sanitize_stem(job.output_name)}.audit.json", MEDIA_TYPES["audit"]
+            data, f"{sanitize_stem(job.source_name)}.audit.json", MEDIA_TYPES["audit"]
         )
 
     def key(self, job_id: str) -> DownloadPayload:
         job = self._live(job_id, JobKind.ENCRYPT)
-        if job.key_expires_at is None or self._clock.now() >= job.key_expires_at:
-            self._keys.delete(job_id)
+        if not job.key_ids:
+            raise NoKey
+        keys = self._history.read_keys(job_id)
+        if keys is None:
             raise Expired
-        key = self._keys.read(job_id)
-        if key is None:
-            raise Expired
-        if self._settings.key_delete_after_download:
-            self._keys.delete(job_id)
         self._jobs.save(replace(job, key_downloaded=True))
         return DownloadPayload(
-            key_file_bytes(key), f"{sanitize_stem(job.output_name)}.key", MEDIA_TYPES["key"]
+            key_file_bytes(keys), f"{sanitize_stem(job.source_name)}.key", MEDIA_TYPES["key"]
         )
 
     def decrypted(self, job_id: str) -> DownloadPayload:
@@ -86,12 +86,11 @@ class JobService:
             raise Expired
         self._files.delete_outputs(job_id)
         self._jobs.save(replace(job, decrypted_downloaded=True))
-        return DownloadPayload(data, job.output_name, MEDIA_TYPES[job.file_format.value])
+        return DownloadPayload(data, job.output_name, media_type_for(job.output_name))
 
     # --- Purge ---
     def purge(self, job_id: str) -> None:
         if self._jobs.get(job_id) is None:
             raise JobNotFound
         self._files.delete_outputs(job_id)
-        self._keys.delete(job_id)
         self._jobs.delete(job_id)
