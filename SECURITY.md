@@ -18,18 +18,19 @@ You can expect an acknowledgement within a few days. Please give us a reasonable
 
 ## Threat model in short
 
-PrivacyGuard is a **single-user, local tool** with no authentication.
+PrivacyGuard is a **single-user, local tool** with no accounts. Only the key history sits behind a device lock or password.
 
 - Run it on your own computer and keep it bound to `127.0.0.1`. Do not expose port 8000, 5173 or 8080 to a network.
-- Encryption protects the `.pguard` file only against people who do not have the `.key` file. Send them through different channels.
+- Encrypted columns are safe only from people who do not have the `.key` file. Send the file and the key through different channels.
+- The key history unlock stops someone at the browser. Anyone who can read the `storage` folder can unwrap the saved keys.
 - Detection is heuristic. Review the detected columns before you share anything.
-- Generalization and masking lower risk but are not a formal anonymity guarantee.
-- Decryption restores the protected dataset, not the original.
+- S-AES, Vigenère and monoalphabetic substitution are teaching ciphers. They decrypt with their key but are easy to break; use Fernet or RSA for real data.
+- Columns you choose to keep stay in clear, and combinations of them can still identify a person.
 
 The full model, including what is and is not protected, is in [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md).
 
 ## What counts as a vulnerability
 
-Examples: a way to read a key or a raw value from a log, error, audit report or API response; a path traversal; a way to make decryption reveal why it failed; a bypass of the upload checks; a request that reaches the network at runtime.
+Examples: a way to read a key or a raw value from a log, error, audit report or API response; a way to get a saved key without unlocking; a path traversal; a way to make decryption reveal why it failed; a bypass of the upload checks; a request that reaches the network at runtime.
 
 Not in scope: attacks that need access to the machine PrivacyGuard runs on, and exposing the service to an untrusted network against the documentation.
