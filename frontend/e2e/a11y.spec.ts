@@ -1,7 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 import {
+  RESTORED,
+  TOKEN,
   decryptWith,
   encryptAndDownload,
   goToStep,
@@ -38,6 +40,12 @@ for (const theme of ['light', 'dark'] as const) {
       await audit(page, 'home');
       await page.goto('/decrypt');
       await audit(page, 'decrypt idle');
+      await page.getByRole('tab', { name: 'Saved key' }).click();
+      await expect(page.getByRole('heading', { name: 'Use a saved key' })).toBeVisible();
+      await audit(page, 'decrypt saved key');
+      await page.goto('/history');
+      await expect(page.getByRole('heading', { name: 'Unlock your key history' })).toBeVisible();
+      await audit(page, 'history locked');
       await page.goto('/missing-page');
       await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
       await audit(page, 'not found');
@@ -54,15 +62,15 @@ for (const theme of ['light', 'dark'] as const) {
       await goToStep(page, 'See the risk', 'Privacy risk');
       await audit(page, 'risk');
       await goToStep(page, 'Choose protection', 'Choose how to protect each column');
-      await expect(page.getByText('35202-*******-*')).toBeVisible();
+      await expect(page.getByText(TOKEN).first()).toBeVisible();
       await audit(page, 'protect');
       const artifacts = await encryptAndDownload(page);
       await audit(page, 'download');
-      await decryptWith(page, artifacts.encrypted, { text: 'A'.repeat(43) + '=' });
+      await decryptWith(page, artifacts.protected, { text: 'A'.repeat(43) + '=' });
       await expect(page.getByRole('alert')).toContainText('Decryption failed');
       await audit(page, 'decrypt failure');
-      await decryptWith(page, artifacts.encrypted, { file: artifacts.key });
-      await expect(page.getByText('Decrypted 3 rows and 8 columns.')).toBeVisible();
+      await decryptWith(page, artifacts.protected, { file: artifacts.key });
+      await expect(page.getByText(RESTORED)).toBeVisible();
       await audit(page, 'decrypt success');
     });
 

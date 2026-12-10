@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useWorkflow } from '@/features/workflow';
+import { COMPACT_QUERY } from '@/hooks/useMediaQuery';
 import { ApiError, api } from '@/lib/apiClient';
 import { makeAnalysis, makeEntity, makeFile } from '@/test/factories';
 import { renderWithProviders } from '@/test/render';
@@ -30,7 +31,7 @@ describe('DetectionPanel', () => {
       sheet: null,
       overrides: [],
     });
-    expect(useWorkflow.getState().policy.cnic?.method).toBe('mask');
+    expect(useWorkflow.getState().policy.cnic?.method).toBe('fernet');
   });
 
   it('shows an error with a retry when analysis fails', async () => {
@@ -76,6 +77,31 @@ describe('DetectionPanel', () => {
 describe('EntityTable', () => {
   const columns = ['name', 'cnic', 'age', 'notes'];
   const entities = makeAnalysis().entities;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows one card per detected column on phones and tablets', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === COMPACT_QUERY,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const onOverride = vi.fn();
+    renderWithProviders(
+      <EntityTable columns={columns} entities={entities} overrides={{}} onOverride={onOverride} />,
+    );
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Detected sensitive columns' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(entities.length);
+    expect(within(list).getByRole('heading', { name: 'cnic' })).toBeInTheDocument();
+    expect(within(list).getAllByRole('img', { name: /confidence/ })).toHaveLength(3);
+    expect(within(list).getByLabelText('Entity type for cnic')).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole('button', { name: 'Mark cnic as not sensitive' }));
+    expect(onOverride).toHaveBeenCalledWith('cnic', null);
+  });
 
   it('lists detected columns with their category and confidence', () => {
     renderWithProviders(

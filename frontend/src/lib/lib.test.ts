@@ -1,5 +1,5 @@
 import { AxiosError, type AxiosResponse } from 'axios';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError, isApiError, toApiError } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
@@ -43,7 +43,8 @@ describe('labels', () => {
       expect(ENTITY_LABEL[type]).toBeTruthy();
       expect(STAMP_LABEL[type]).toBeTruthy();
     }
-    expect(METHOD_LABEL.pseudonymize).toBe('Pseudonymize');
+    expect(METHOD_LABEL.saes).toBe('S-AES');
+    expect(METHOD_LABEL.vigenere).toBe('Vigenère');
   });
 });
 
@@ -98,5 +99,21 @@ describe('toast store', () => {
     toast.info('Heads up');
     clearToasts();
     dismissToast(999);
+  });
+});
+
+describe('registerServiceWorker', () => {
+  it('registers the worker after load in production only', async () => {
+    const { registerServiceWorker } = await import('./serviceWorker');
+    const register = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+    expect(registerServiceWorker(false)).toBe(false);
+    expect(registerServiceWorker(true)).toBe(true);
+    window.dispatchEvent(new Event('load'));
+    expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+    expect(registerServiceWorker(true)).toBe(false);
+    Reflect.deleteProperty(window, 'isSecureContext');
   });
 });

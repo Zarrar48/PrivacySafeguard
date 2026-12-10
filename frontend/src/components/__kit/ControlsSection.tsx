@@ -1,4 +1,4 @@
-import { EyeOff, Eraser, Hash, Layers, VenetianMask } from 'lucide-react';
+import { Binary, CaseSensitive, Grid3x3, KeyRound, Lock } from 'lucide-react';
 import { useState } from 'react';
 
 import { Row, ThemePair } from '@/components/__kit/ThemePair';
@@ -18,29 +18,29 @@ const HOVER: Record<ButtonVariant, string> = {
 const FOCUS = 'outline-2 outline-offset-2 outline-brand';
 const METHODS = [
   {
-    value: 'mask',
-    label: 'Mask',
-    icon: <EyeOff aria-hidden className="size-4" strokeWidth={1.75} />,
+    value: 'fernet',
+    label: 'Fernet',
+    icon: <Lock aria-hidden className="size-4" strokeWidth={1.75} />,
   },
   {
-    value: 'redact',
-    label: 'Redact',
-    icon: <Eraser aria-hidden className="size-4" strokeWidth={1.75} />,
+    value: 'rsa',
+    label: 'RSA',
+    icon: <KeyRound aria-hidden className="size-4" strokeWidth={1.75} />,
   },
   {
-    value: 'pseudonymize',
-    label: 'Pseudonymize',
-    icon: <VenetianMask aria-hidden className="size-4" strokeWidth={1.75} />,
+    value: 'saes',
+    label: 'S-AES',
+    icon: <Binary aria-hidden className="size-4" strokeWidth={1.75} />,
   },
   {
-    value: 'hash',
-    label: 'Hash',
-    icon: <Hash aria-hidden className="size-4" strokeWidth={1.75} />,
+    value: 'vigenere',
+    label: 'Vigenère',
+    icon: <Grid3x3 aria-hidden className="size-4" strokeWidth={1.75} />,
   },
   {
-    value: 'generalize',
-    label: 'Generalize',
-    icon: <Layers aria-hidden className="size-4" strokeWidth={1.75} />,
+    value: 'monoalphabetic',
+    label: 'Monoalphabetic',
+    icon: <CaseSensitive aria-hidden className="size-4" strokeWidth={1.75} />,
   },
 ];
 
@@ -65,7 +65,7 @@ function ButtonStates({ variant }: { variant: ButtonVariant }) {
 }
 
 function Fields() {
-  const [method, setMethod] = useState('mask');
+  const [method, setMethod] = useState('fernet');
   const [on, setOn] = useState(true);
   const [city, setCity] = useState('lahore');
   return (
@@ -99,8 +99,8 @@ function Fields() {
       </Row>
       <Row label="Switch">
         <SwitchField
-          label="Salted hashes"
-          description="Different hashes for every job."
+          label="Keep keys in history"
+          description="Saved on this computer behind your lock."
           checked={on}
           onCheckedChange={setOn}
         />
@@ -108,7 +108,7 @@ function Fields() {
       </Row>
       <Row label="Segmented control">
         <SegmentedControl
-          label="Protection method"
+          label="Cipher"
           value={method}
           options={METHODS}
           onValueChange={setMethod}

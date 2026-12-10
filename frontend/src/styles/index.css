@@ -76,12 +76,14 @@
   }
 }
 
-@layer utilities {
+@layer components {
   .rule {
     border-width: var(--rule);
     border-style: solid;
   }
+}
 
+@layer utilities {
   .tabular {
     font-variant-numeric: tabular-nums;
   }

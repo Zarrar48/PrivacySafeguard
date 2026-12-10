@@ -22,11 +22,11 @@ def test_full_pipeline_runs_with_outbound_connections_blocked(
         ).json()["file_id"]
         analysis = client.post(f"/api/v1/files/{file_id}/analyze", json={})
         job = client.post(f"/api/v1/files/{file_id}/process-encrypt", json={}).json()
-        encrypted = client.get(job["downloads"]["encrypted"]["url"]).content
+        protected = client.get(job["downloads"]["protected"]["url"]).content
         key = client.get(job["downloads"]["key"]["url"]).content
         restored = client.post(
             "/api/v1/decrypt",
-            files={"file": ("a.pguard", encrypted), "key_file": ("a.key", key)},
+            files={"file": ("a.encrypted.csv", protected), "key_file": ("a.key", key)},
         )
     finally:
         socket.socket.connect = original  # type: ignore[method-assign]

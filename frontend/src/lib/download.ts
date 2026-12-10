@@ -12,8 +12,12 @@ export function saveBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function downloadFromApi(url: string, filename: string): Promise<void> {
-  const response = await api.get<Blob>(url, { responseType: 'blob' });
+export async function downloadFromApi(
+  url: string,
+  filename: string,
+  headers?: Record<string, string>,
+): Promise<void> {
+  const response = await api.get<Blob>(url, { responseType: 'blob', headers });
   saveBlob(response.data, filename);
 }
 

@@ -12,7 +12,6 @@ const DEBOUNCE_MS = 350;
 export function useProtectPreview() {
   const file = useWorkflow((state) => state.file);
   const policy = useWorkflow((state) => state.policy);
-  const options = useWorkflow((state) => state.options);
   const overrides = useWorkflow((state) => state.overrides);
 
   const mutation = useMutation<ProtectPreviewResponse, ApiError, void>({
@@ -32,7 +31,7 @@ export function useProtectPreview() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [file, policy, options, overrides, mutate]);
+  }, [file, policy, overrides, mutate]);
 
   return mutation;
 }

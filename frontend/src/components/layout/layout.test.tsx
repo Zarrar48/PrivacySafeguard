@@ -29,11 +29,12 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
     expect(screen.getAllByRole('main')).toHaveLength(1);
     const nav = screen.getByRole('navigation', { name: 'Primary' });
-    expect(
-      within(nav)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Home', 'Protect & Encrypt', 'Decrypt']);
+    const links = within(nav).getAllByRole('link');
+    expect(links).toHaveLength(4);
+    ['Home', 'Protect & Encrypt', 'Decrypt', 'History'].forEach((name, index) => {
+      expect(within(nav).getByRole('link', { name })).toBe(links[index]);
+    });
+    expect(within(nav).getByText('Protect')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Nothing leaves your machine.');
     expect(screen.getByText('Backend connected')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Offline');
@@ -50,6 +51,23 @@ describe('AppShell', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Dark theme' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     setThemePreference('system');
+  });
+
+  it('cycles the theme from the compact phone button', async () => {
+    renderShell();
+    const root = document.documentElement;
+    await userEvent.click(
+      screen.getByRole('button', { name: 'System theme. Switch to light theme' }),
+    );
+    expect(root.getAttribute('data-theme')).toBe('light');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Light theme. Switch to dark theme' }),
+    );
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Dark theme. Switch to system theme' }),
+    );
+    expect(root.hasAttribute('data-theme')).toBe(false);
   });
 });
 

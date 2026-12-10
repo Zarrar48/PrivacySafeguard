@@ -23,20 +23,29 @@ from app.api.v1.schemas.jobs import (
     DecryptOut,
     DownloadOut,
     JobOut,
+    KeyOut,
     ProcessDownloadsOut,
     ProcessEncryptOut,
     RiskSummaryOut,
 )
-from app.core.security import artifact_filenames
+from app.api.v1.schemas.vault import (
+    CeremonyOut,
+    HistoryEntryOut,
+    HistoryOut,
+    TreatmentOut,
+    UnlockOut,
+    VaultStatusOut,
+)
 from app.domain.entities import (
     AppliedPolicy,
     ColumnPolicy,
     DetectedEntity,
+    HistoryEntry,
     Job,
-    ProtectionOptions,
+    KeyInfo,
     RiskAssessment,
 )
-from app.domain.enums import EntityType, RiskLevel
+from app.domain.enums import EntityType, FileFormat, RiskLevel
 from app.domain.errors import ValidationFailed
 from app.services.results import (
     AnalysisResult,
@@ -45,6 +54,7 @@ from app.services.results import (
     ProcessResult,
     ProtectPreviewResult,
 )
+from app.services.vault import CeremonyOptions, UnlockGrant, VaultStatus
 from app.services.workflow import ProtectionRequest
 
 API_PREFIX = "/api/v1"
@@ -59,7 +69,7 @@ def overrides_from(request: AnalyzeIn) -> dict[str, EntityType | None]:
 
 
 def policy_from(items: Sequence[PolicyItemIn]) -> tuple[ColumnPolicy, ...]:
-    return tuple(ColumnPolicy(item.column, item.method, dict(item.params)) for item in items)
+    return tuple(ColumnPolicy(item.column, item.method) for item in items)
 
 
 def protection_request_from(body: ProtectIn) -> ProtectionRequest:
@@ -67,7 +77,6 @@ def protection_request_from(body: ProtectIn) -> ProtectionRequest:
         sheet=body.sheet,
         overrides=overrides_from(body),
         policy=None if body.policy is None else policy_from(body.policy),
-        options=ProtectionOptions(body.options.salted_hash, body.options.redaction_text),
     )
 
 
@@ -107,15 +116,11 @@ def risk_out(risk: RiskAssessment) -> RiskOut:
 
 
 def applied_out(item: AppliedPolicy) -> AppliedPolicyOut:
-    return AppliedPolicyOut(
-        column=item.column,
-        entity_type=item.entity_type,
-        requested_method=item.requested_method,
-        applied_method=item.applied_method,
-        params=dict(item.params),
-        fallback=item.fallback,
-        salted=item.salted,
-    )
+    return AppliedPolicyOut(column=item.column, entity_type=item.entity_type, method=item.method)
+
+
+def keys_out(keys: Sequence[KeyInfo]) -> list[KeyOut]:
+    return [KeyOut(algorithm=key.method, key_id=key.key_id) for key in keys]
 
 
 def analysis_to_out(result: AnalysisResult) -> AnalyzeOut:
@@ -123,7 +128,7 @@ def analysis_to_out(result: AnalysisResult) -> AnalyzeOut:
         entities=[entity_out(entity) for entity in result.entities],
         risk_before=risk_out(result.risk_before),
         suggested_policy=[
-            PolicyItemOut(column=item.column, method=item.method, params=dict(item.params))
+            PolicyItemOut(column=item.column, method=item.method)
             for item in result.suggested_policy
         ],
     )
@@ -158,7 +163,7 @@ def job_to_out(job: Job) -> JobOut:
         columns=job.columns,
         risk_before=_risk_summary(job.risk_before, job.risk_before_level),
         risk_after=_risk_summary(job.risk_after, job.risk_after_level),
-        key_expires_at=job.key_expires_at,
+        key_ids=list(job.key_ids),
         file_expires_at=job.file_expires_at,
         created_at=job.created_at,
     )
@@ -166,28 +171,37 @@ def job_to_out(job: Job) -> JobOut:
 
 def process_to_out(result: ProcessResult) -> ProcessEncryptOut:
     job = result.job
-    encrypted_name, key_name, audit_name = artifact_filenames(job.output_name)
     base = f"{API_PREFIX}/jobs/{job.job_id}"
+    key = (
+        None
+        if result.key_size is None
+        else DownloadOut(url=f"{base}/key", filename=result.key_name, size_bytes=result.key_size)
+    )
     return ProcessEncryptOut(
         job_id=job.job_id,
         status=job.status,
         rows_processed=result.rows_processed,
+        format=FileFormat(job.output_name.rsplit(".", 1)[-1]),
         risk_before=risk_out(result.risk_before),
         risk_after=risk_out(result.risk_after),
         policy_applied=[applied_out(item) for item in result.applied],
         protected_preview=TablePreviewOut(
             columns=list(result.protected_columns), rows=result.protected_preview
         ),
+        encrypted_columns=list(result.encrypted_columns),
+        keys=keys_out(result.keys),
+        key_saved=key is not None,
         downloads=ProcessDownloadsOut(
-            encrypted=DownloadOut(
-                url=f"{base}/encrypted", filename=encrypted_name, size_bytes=result.encrypted_size
+            protected=DownloadOut(
+                url=f"{base}/protected",
+                filename=result.output_name,
+                size_bytes=result.protected_size,
             ),
-            key=DownloadOut(url=f"{base}/key", filename=key_name, size_bytes=result.key_size),
+            key=key,
             audit=DownloadOut(
-                url=f"{base}/audit", filename=audit_name, size_bytes=result.audit_size
+                url=f"{base}/audit", filename=result.audit_name, size_bytes=result.audit_size
             ),
         ),
-        key_expires_at=job.key_expires_at or job.file_expires_at,
         file_expires_at=job.file_expires_at,
     )
 
@@ -200,12 +214,57 @@ def decrypt_to_out(result: DecryptResult) -> DecryptOut:
         format=result.file_format,
         row_count=result.row_count,
         columns=list(result.columns),
+        decrypted_columns=list(result.decrypted_columns),
+        decrypted_cells=result.decrypted_cells,
         preview=TablePreviewOut(columns=list(result.columns), rows=result.preview_rows),
         expires_at=job.file_expires_at,
         download=DownloadOut(
             url=f"{API_PREFIX}/jobs/{job.job_id}/decrypted", filename=job.output_name
         ),
     )
+
+
+# --- Unlock and history ---
+def vault_status_out(status: VaultStatus) -> VaultStatusOut:
+    return VaultStatusOut(
+        configured=status.configured,
+        passkeys=status.passkeys,
+        password=status.password,
+        unlocked=status.unlocked,
+        expires_at=status.expires_at,
+    )
+
+
+def ceremony_out(ceremony: CeremonyOptions) -> CeremonyOut:
+    return CeremonyOut(challenge_id=ceremony.challenge_id, options=dict(ceremony.options))
+
+
+def unlock_out(grant: UnlockGrant) -> UnlockOut:
+    return UnlockOut(token=grant.token, expires_at=grant.expires_at)
+
+
+def history_entry_out(entry: HistoryEntry) -> HistoryEntryOut:
+    return HistoryEntryOut(
+        entry_id=entry.entry_id,
+        created_at=entry.created_at,
+        source_name=entry.source_name,
+        output_name=entry.output_name,
+        format=entry.file_format,
+        rows=entry.rows,
+        columns=entry.columns,
+        keys=keys_out(entry.keys),
+        encrypted_columns=list(entry.encrypted_columns),
+        treatments=[
+            TreatmentOut(column=item.column, method=item.method) for item in entry.treatments
+        ],
+        risk_before=RiskSummaryOut(score=entry.risk_before, level=entry.risk_before_level),
+        risk_after=RiskSummaryOut(score=entry.risk_after, level=entry.risk_after_level),
+        key_url=f"{API_PREFIX}/history/{entry.entry_id}/key",
+    )
+
+
+def history_out(entries: Sequence[HistoryEntry]) -> HistoryOut:
+    return HistoryOut(entries=[history_entry_out(entry) for entry in entries])
 
 
 # --- Files ---

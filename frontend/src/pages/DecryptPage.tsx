@@ -6,7 +6,8 @@ export default function DecryptPage() {
       <header className="flex max-w-prose flex-col gap-2">
         <h1 className="text-4xl">Decrypt</h1>
         <p className="text-muted">
-          Add the .pguard file and its key to open the protected dataset.
+          Add a file that PrivacyGuard encrypted and its key, or use a saved key, to bring the
+          original values back.
         </p>
       </header>
       <DecryptPanel />

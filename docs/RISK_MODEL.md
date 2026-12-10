@@ -17,7 +17,7 @@ r = Sensitivity × Exposure × Confidence × Uniqueness
 | **Confidence (C)** | How sure detection is | The detection confidence of the column |
 | **Uniqueness (U)** | How well the value singles out a row | Distinct non-empty values divided by non-empty values, measured on the **transformed** values |
 
-Because uniqueness is measured after protection, generalization and masking lower risk twice: through exposure and through fewer distinct values.
+Uniqueness is measured on the encrypted values. Fernet, RSA and S-AES use a random IV or padding, so equal values encrypt differently and every token is distinct. Vigenère and monoalphabetic substitution are deterministic, so equal values stay equal and keep the column's original uniqueness.
 
 ### Sensitivity weights
 
@@ -34,17 +34,16 @@ The first nine rows come from the project brief. `LOCATION`, `GENDER`, `SENSITIV
 
 ### Exposure multipliers
 
-| Method | Exposure |
-|---|---|
-| None (raw) | 1.00 |
-| Generalize | 0.40 |
-| Mask | 0.30 |
-| Pseudonymize | 0.15 |
-| Hash, salted (HMAC-SHA256, random per-job salt) | 0.10 |
-| Hash, unsalted (plain SHA-256) | 0.30 |
-| Redact | 0.00 |
+| Method | Exposure | Why |
+|---|---|---|
+| None (kept) | 1.00 | The value is in clear |
+| Fernet | 0.05 | AES-128 with an HMAC; only the key opens it |
+| RSA | 0.05 | RSA-2048 with OAEP; only the private key opens it |
+| S-AES | 0.50 | 16-bit key: all 65,536 keys can be tried in moments |
+| Vigenère | 0.50 | Repeating key, kept spaces and symbols; equal values look equal |
+| Monoalphabetic | 0.60 | Letter frequencies reveal the alphabet; equal values look equal |
 
-Unsalted hashes score higher because anyone holding another dataset with the same identifiers can link the two.
+Every method is reversible with its key. The exposure says how much an attacker without the key can still learn.
 
 ## Dataset score
 
@@ -77,22 +76,32 @@ Pattern recognizers score 0.90 (`PK_CNIC`) and 0.80 (`PK_PHONE`). spaCy results 
 
 ## Worked example: `sample_data/sample.csv`
 
-Default policy: CNIC masked, phone masked, name pseudonymized, email hashed (salted), age, city and salary generalized, department left alone.
+Default policy: every detected column encrypted with Fernet, department kept.
 
-| Column | Entity | Before `r` | After `r` |
+| Column | Entity | Before `r` | After `r` (Fernet) |
 |---|---|---|---|
-| `cnic` | `PK_CNIC` | 0.99 | 0.30 |
-| `email` | `EMAIL_ADDRESS` | 0.79 | 0.08 |
-| `phone` | `PK_PHONE` | 0.76 | 0.15 |
-| `name` | `PERSON` | 0.70 | 0.11 |
-| `salary` | `SALARY` | 0.64 | 0.09 |
-| `age` | `AGE` | 0.45 | 0.06 |
-| `city` | `CITY` | 0.33 | 0.09 |
+| `cnic` | `PK_CNIC` | 0.99 | 0.05 |
+| `email` | `EMAIL_ADDRESS` | 0.79 | 0.04 |
+| `phone` | `PK_PHONE` | 0.76 | 0.04 |
+| `name` | `PERSON` | 0.70 | 0.04 |
+| `salary` | `SALARY` | 0.64 | 0.03 |
+| `age` | `AGE` | 0.45 | 0.02 |
+| `city` | `CITY` | 0.33 | 0.02 |
 | `department` | `DEPARTMENT` | 0.18 | 0.18 |
 
-Result: **95 (Critical) before** and **27 (Medium) after**. The acceptance targets are at least 76 before and at most 50 after. The project brief's reference figures (about 92 and about 26) differ only because they assumed slightly different detection confidences.
+Result: **95 (Critical) before** and **15 (Low) after**. The acceptance targets are at least 76 before and at most 50 after. The project brief's reference figures differ only because they assumed slightly different detection confidences. The residual risk is the department column, which the default policy keeps.
 
-The table above was produced by running the pipeline, and the test suite asserts the headline scores within a few points. After protection the residual risk comes from the CNIC area prefix (the five visible digits still differ in every row, so uniqueness stays at 1), the department column that the default policy leaves alone, and the masked phone numbers, which split into two format groups.
+The same columns with one cipher for all of them:
+
+| Cipher | Score after |
+|---|---|
+| Fernet | 15 (Low) |
+| RSA | 15 (Low) |
+| S-AES | 47 (Medium) |
+| Vigenère | 47 (Medium) |
+| Monoalphabetic | 57 (High) |
+
+These figures were produced by running the pipeline, and the test suite asserts the headline scores within a few points and the order RSA < S-AES < monoalphabetic. The teaching ciphers are scored honestly: a file protected only with a substitution alphabet stays above the acceptance target.
 
 ## Limits
 

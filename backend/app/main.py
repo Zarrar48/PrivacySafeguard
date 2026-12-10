@@ -17,7 +17,8 @@ from app.infrastructure.scheduling import PeriodicSweeper
 
 MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 DESCRIPTION = (
-    "Local-first API that detects, protects and encrypts sensitive data in CSV and Excel files. "
+    "Local-first API that detects sensitive data in CSV, text and Excel files and encrypts or "
+    "masks the columns you choose, keeping the file's format. "
     "Nothing leaves your machine."
 )
 
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await sweeper.stop()
+        container.cipher_workers.close()
 
 
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
@@ -46,14 +48,15 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     )
     app.state.container = container or build_container(settings)
     app.add_middleware(
-        BodySizeLimitMiddleware, limit=settings.max_upload_bytes + MULTIPART_OVERHEAD_BYTES
+        BodySizeLimitMiddleware,
+        limit=max(settings.max_upload_bytes, settings.max_decrypt_bytes) + MULTIPART_OVERHEAD_BYTES,
     )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["Content-Disposition", "X-Request-ID"],
     )
     register_error_handlers(app)

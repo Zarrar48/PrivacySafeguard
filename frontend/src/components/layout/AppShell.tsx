@@ -5,20 +5,21 @@ import { Header } from '@/components/layout/Header';
 
 export interface AppShellProps {
   status?: ReactNode;
+  actions?: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }
 
-export function AppShell({ status, banner, children }: AppShellProps) {
+export function AppShell({ status, actions, banner, children }: AppShellProps) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col max-sm:pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
       <a
         href="#main"
         className="sr-only rounded-md bg-brand px-4 py-3 font-semibold text-on-brand focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
       >
         Skip to content
       </a>
-      <Header status={status} />
+      <Header status={status} actions={actions} />
       {banner}
       <main
         id="main"

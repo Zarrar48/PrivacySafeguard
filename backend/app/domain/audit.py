@@ -4,13 +4,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from app.domain.entities import AppliedPolicy, DetectedEntity, RiskAssessment
-from app.domain.enums import FileFormat
+from app.domain.entities import AppliedPolicy, DetectedEntity, KeyInfo, RiskAssessment
+from app.domain.enums import FileFormat, ProtectionMethod
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 APP_NAME = "PrivacyGuard"
-CIPHER_DESCRIPTION = "Fernet (AES-128-CBC + HMAC-SHA256)"
-COMPRESSION_DESCRIPTION = "zlib"
+CIPHER_DESCRIPTIONS: dict[ProtectionMethod, str] = {
+    ProtectionMethod.FERNET: "Fernet: AES-128-CBC with HMAC-SHA256, random IV per cell",
+    ProtectionMethod.RSA: "RSA-2048 with OAEP and SHA-256, public key encrypts each cell",
+    ProtectionMethod.SAES: "Simplified AES: 16-bit block and key, 2 rounds, CBC with random IV",
+    ProtectionMethod.VIGENERE: "Vigenere: polyalphabetic shift over A-Z, a-z, 0-9",
+    ProtectionMethod.MONOALPHABETIC: "Monoalphabetic substitution over A-Z, a-z, 0-9",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,14 +57,36 @@ def _policy(applied: Sequence[AppliedPolicy]) -> list[dict[str, Any]]:
         {
             "column": item.column,
             "entity_type": None if item.entity_type is None else item.entity_type.value,
-            "method": item.applied_method.value,
-            "requested_method": item.requested_method.value,
-            "fell_back_to_redact": item.fallback,
-            "params": dict(item.params),
-            "salted": item.salted,
+            "method": item.method.value,
         }
         for item in applied
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class OutputSummary:
+    filename: str
+    file_format: str
+    sha256: str
+    keys: tuple[KeyInfo, ...]
+    encrypted_columns: tuple[str, ...]
+    file_expires_at: datetime
+    neutralized_cells: int
+
+
+def _encryption(output: OutputSummary) -> dict[str, Any]:
+    return {
+        "keys": [
+            {
+                "algorithm": key.method.value,
+                "description": CIPHER_DESCRIPTIONS[key.method],
+                "key_id": key.key_id,
+            }
+            for key in output.keys
+        ],
+        "encrypted_columns": list(output.encrypted_columns),
+        "key_saved_to_history": bool(output.keys),
+    }
 
 
 def build_audit(
@@ -76,10 +103,7 @@ def build_audit(
     risk_before: RiskAssessment,
     risk_after: RiskAssessment,
     applied: Sequence[AppliedPolicy],
-    payload_sha256: str,
-    key_expires_at: datetime,
-    file_expires_at: datetime,
-    neutralized_cells: int,
+    output: OutputSummary,
 ) -> AuditReport:
     return AuditReport(
         {
@@ -97,13 +121,13 @@ def build_audit(
             "detection": _detection(entities),
             "risk": {"before": _risk(risk_before), "after": _risk(risk_after)},
             "policy": _policy(applied),
-            "encryption": {
-                "algorithm": CIPHER_DESCRIPTION,
-                "compression": COMPRESSION_DESCRIPTION,
-                "payload_sha256": payload_sha256,
-                "key_expires_at": key_expires_at.isoformat(),
-                "file_expires_at": file_expires_at.isoformat(),
+            "encryption": _encryption(output),
+            "output": {
+                "filename": output.filename,
+                "format": output.file_format,
+                "sha256": output.sha256,
+                "file_expires_at": output.file_expires_at.isoformat(),
             },
-            "controls": {"formula_cells_neutralized": neutralized_cells},
+            "controls": {"formula_cells_neutralized": output.neutralized_cells},
         }
     )

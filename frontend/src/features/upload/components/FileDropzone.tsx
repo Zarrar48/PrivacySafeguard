@@ -3,17 +3,12 @@ import { useState } from 'react';
 
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Dropzone } from '@/components/ui/Dropzone';
+import { TABLE_ACCEPT, TABLE_EXTENSIONS, TABLE_TYPE_ERROR } from '@/lib/formats';
 import type { FileSummary } from '@/types/api';
 
 import { useUpload } from '../hooks/useUpload';
 
-export const MAX_UPLOAD_MB = 10;
-
-const ACCEPT = {
-  'text/csv': ['.csv'],
-  'application/vnd.ms-excel': ['.xls', '.csv'],
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
-};
+export const MAX_UPLOAD_MB = 200;
 
 export interface FileDropzoneProps {
   onUploaded?: (summary: FileSummary) => void;
@@ -27,14 +22,14 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
     <div className="flex flex-col gap-4">
       <Dropzone
         label="Drop a file here"
-        description={`.csv, .xlsx or .xls, up to ${String(MAX_UPLOAD_MB)} MB. The file stays on this computer.`}
-        accept={ACCEPT}
+        description={`${TABLE_EXTENSIONS}, up to ${String(MAX_UPLOAD_MB)} MB. The file stays on this computer.`}
+        accept={TABLE_ACCEPT}
         maxBytes={MAX_UPLOAD_MB * 1024 * 1024}
         file={file}
         disabled={isPending}
         progress={isPending ? (progress ?? 0) : null}
         icon={<FileSpreadsheet aria-hidden className="size-7 shrink-0" strokeWidth={1.75} />}
-        typeError="Only .csv, .xlsx and .xls files are supported. Macro workbooks (.xlsm) are not."
+        typeError={TABLE_TYPE_ERROR}
         sizeError={`This file is larger than ${String(MAX_UPLOAD_MB)} MB. Split it or remove columns you do not need.`}
         onFile={(next) => {
           reset();

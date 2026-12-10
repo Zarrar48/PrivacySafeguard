@@ -1,7 +1,6 @@
 export { StepFrame } from './components/StepFrame';
 export { WorkflowRail } from './components/WorkflowRail';
 export {
-  DEFAULT_OPTIONS,
   STEP_ORDER,
   buildProtectRequest,
   overridesPayload,
@@ -9,4 +8,4 @@ export {
   reachableSteps,
   useWorkflow,
 } from './model/store';
-export type { PolicyChoice, ProtectionOptionsState, StepId, WorkflowState } from './model/store';
+export type { PolicyChoice, StepId, WorkflowState } from './model/store';

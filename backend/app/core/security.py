@@ -2,6 +2,8 @@ import re
 
 MAX_DISPLAY_NAME = 120
 FALLBACK_NAME = "dataset"
+PROTECTED_SUFFIX = ".encrypted"
+DECRYPTED_SUFFIX = ".decrypted"
 
 _ALLOWED = re.compile(r"[^A-Za-z0-9._ -]+")
 _SPACES = re.compile(r"\s+")
@@ -36,6 +38,13 @@ def sanitize_stem(name: str) -> str:
     return stem[:MAX_DISPLAY_NAME] or FALLBACK_NAME
 
 
-def artifact_filenames(output_name: str) -> tuple[str, str, str]:
-    stem = sanitize_stem(output_name)
-    return f"{stem}.pguard", f"{stem}.key", f"{stem}.audit.json"
+def artifact_filenames(source_name: str, extension: str) -> tuple[str, str, str]:
+    stem = sanitize_stem(source_name)
+    return f"{stem}{PROTECTED_SUFFIX}.{extension}", f"{stem}.key", f"{stem}.audit.json"
+
+
+def decrypted_filename(source_name: str, extension: str) -> str:
+    stem = sanitize_stem(source_name)
+    if stem.lower().endswith(PROTECTED_SUFFIX) and len(stem) > len(PROTECTED_SUFFIX):
+        stem = stem[: -len(PROTECTED_SUFFIX)]
+    return f"{stem}{DECRYPTED_SUFFIX}.{extension}"
