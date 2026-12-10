@@ -13,10 +13,14 @@ const STEPS = [
   },
   {
     icon: ShieldCheck,
-    title: 'Protect',
-    text: 'Masks, redacts, pseudonymizes, hashes or generalizes each column.',
+    title: 'Choose',
+    text: 'Pick a cipher per column: Fernet, RSA, S-AES, Vigenère or Monoalphabetic.',
   },
-  { icon: Lock, title: 'Encrypt', text: 'Locks the result with a key that only you hold.' },
+  {
+    icon: Lock,
+    title: 'Encrypt',
+    text: 'Writes the same file type back with only those columns encrypted. Your key file opens them again.',
+  },
 ];
 
 export function HowItWorks() {
@@ -25,7 +29,7 @@ export function HowItWorks() {
       <h2 id="how-it-works" className="text-3xl">
         How it works
       </h2>
-      <ol className="grid gap-6 md:grid-cols-4">
+      <ol className="grid grid-cols-1 gap-6 md:grid-cols-4">
         {STEPS.map(({ icon: Icon, title, text }, index) => (
           <li key={title} className="flex flex-col gap-3">
             <div className="flex items-center gap-3">

@@ -10,6 +10,7 @@ Local-first web app that detects sensitive data in CSV and Excel files, scores p
 | `npm run dev` | Backend (port 8000) and frontend (port 5173) together |
 | `npm run check` | Every lint, type, architecture, test, build and audit gate |
 | `npm run e2e` | Playwright against the real backend and the built frontend |
+| `docker compose up --build` | Backend and nginx-served frontend, published only on `127.0.0.1:8080` |
 
 Backend tools run through `node scripts/backend.mjs <tool> ...` so the venv is used on every OS.
 

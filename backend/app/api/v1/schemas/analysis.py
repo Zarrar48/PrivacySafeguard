@@ -16,12 +16,6 @@ class OverrideIn(RequestModel):
 class PolicyItemIn(RequestModel):
     column: str
     method: ProtectionMethod
-    params: dict[str, str] = Field(default_factory=dict)
-
-
-class OptionsIn(RequestModel):
-    salted_hash: bool = True
-    redaction_text: str = "REDACTED"
 
 
 class AnalyzeIn(RequestModel):
@@ -31,7 +25,6 @@ class AnalyzeIn(RequestModel):
 
 class ProtectIn(AnalyzeIn):
     policy: list[PolicyItemIn] | None = None
-    options: OptionsIn = Field(default_factory=OptionsIn)
 
 
 # --- Responses ---
@@ -70,17 +63,12 @@ class RiskOut(BaseModel):
 class PolicyItemOut(BaseModel):
     column: str
     method: ProtectionMethod
-    params: dict[str, str]
 
 
 class AppliedPolicyOut(BaseModel):
     column: str
     entity_type: EntityType | None
-    requested_method: ProtectionMethod
-    applied_method: ProtectionMethod
-    params: dict[str, str]
-    fallback: bool
-    salted: bool | None
+    method: ProtectionMethod
 
 
 class AnalyzeOut(BaseModel):

@@ -6,6 +6,7 @@ from app.domain.enums import EntityType as E
 from app.domain.enums import FileFormat, RiskLevel
 from app.domain.enums import ProtectionMethod as M
 from app.domain.risk import (
+    EXPOSURE,
     Treatment,
     assess_risk,
     column_risk,
@@ -44,12 +45,11 @@ def test_level_thresholds(score: int, level: RiskLevel) -> None:
     ("treatment", "expected"),
     [
         (Treatment(M.NONE), 1.0),
-        (Treatment(M.GENERALIZE), 0.4),
-        (Treatment(M.MASK), 0.3),
-        (Treatment(M.PSEUDONYMIZE), 0.15),
-        (Treatment(M.HASH, salted=True), 0.1),
-        (Treatment(M.HASH, salted=False), 0.3),
-        (Treatment(M.REDACT), 0.0),
+        (Treatment(M.FERNET), 0.05),
+        (Treatment(M.RSA), 0.05),
+        (Treatment(M.SAES), 0.5),
+        (Treatment(M.VIGENERE), 0.5),
+        (Treatment(M.MONOALPHABETIC), 0.6),
     ],
 )
 def test_exposure_multipliers(treatment: Treatment, expected: float) -> None:
@@ -58,11 +58,11 @@ def test_exposure_multipliers(treatment: Treatment, expected: float) -> None:
 
 def test_column_risk_multiplies_the_four_factors() -> None:
     entity = detected("email", E.EMAIL_ADDRESS, 0.9)
-    risk = column_risk(["a", "b", "b", ""], entity, Treatment(M.MASK))
+    risk = column_risk(["a", "b", "b", ""], entity, Treatment(M.VIGENERE))
     assert risk.sensitivity == 0.8
-    assert risk.exposure == pytest.approx(0.3 * 0.75)
+    assert risk.exposure == pytest.approx(0.5 * 0.75)
     assert risk.uniqueness == pytest.approx(2 / 3)
-    assert risk.score == pytest.approx(0.8 * 0.3 * 0.75 * 0.9 * (2 / 3))
+    assert risk.score == pytest.approx(0.8 * 0.5 * 0.75 * 0.9 * (2 / 3))
 
 
 def test_empty_column_has_no_risk() -> None:
@@ -96,34 +96,32 @@ def test_no_entities_means_zero_risk() -> None:
     assert (assessment.score, assessment.level, assessment.drivers) == (0, RiskLevel.LOW, ())
 
 
-def test_redacting_everything_brings_risk_to_zero() -> None:
+def test_strong_encryption_brings_risk_low() -> None:
     data = dataset(a=["x", "y"])
-    treatments = {"a": Treatment(M.REDACT)}
+    treatments = {"a": Treatment(M.FERNET)}
     assessment = assess_risk(data, [detected("a", E.PK_CNIC)], treatments)
-    assert assessment.score == 0
-    assert assessment.drivers == ()
+    assert assessment.score == 5
+    assert assessment.level == RiskLevel.LOW
 
 
-def test_uniqueness_is_computed_on_transformed_values() -> None:
-    entity = [detected("age", E.AGE)]
-    raw = assess_risk(dataset(age=["21", "22", "23", "24"]), entity)
-    banded = assess_risk(dataset(age=["18-25"] * 4), entity, {"age": Treatment(M.GENERALIZE)})
-    assert banded.score < raw.score
+def test_every_cipher_has_an_exposure() -> None:
+    assert set(EXPOSURE) == set(M)
+    assert EXPOSURE[M.FERNET] < EXPOSURE[M.SAES] < EXPOSURE[M.MONOALPHABETIC] < EXPOSURE[M.NONE]
+
+
+def test_classical_ciphers_score_higher_than_modern_ones() -> None:
+    data = dataset(email=["a", "b", "c"])
+    entity = [detected("email", E.EMAIL_ADDRESS)]
+    modern = assess_risk(data, entity, {"email": Treatment(M.RSA)})
+    classical = assess_risk(data, entity, {"email": Treatment(M.MONOALPHABETIC)})
+    assert classical.score > modern.score
 
 
 def test_treatments_follow_applied_policies() -> None:
     applied = [
-        AppliedPolicy("a", E.EMAIL_ADDRESS, M.HASH, M.HASH, {}, False, salted=False),
-        AppliedPolicy("b", E.PERSON, M.GENERALIZE, M.REDACT, {}, True),
+        AppliedPolicy("a", E.EMAIL_ADDRESS, M.SAES),
+        AppliedPolicy("b", E.PERSON, M.NONE),
     ]
     treatments = treatments_from(applied)
-    assert treatments["a"] == Treatment(M.HASH, salted=False)
-    assert treatments["b"] == Treatment(M.REDACT, salted=True)
-
-
-def test_unsalted_hash_scores_higher_than_salted() -> None:
-    data = dataset(email=["a", "b", "c"])
-    entity = [detected("email", E.EMAIL_ADDRESS)]
-    salted = assess_risk(data, entity, {"email": Treatment(M.HASH, salted=True)})
-    unsalted = assess_risk(data, entity, {"email": Treatment(M.HASH, salted=False)})
-    assert unsalted.score > salted.score
+    assert treatments["a"] == Treatment(M.SAES)
+    assert treatments["b"] == Treatment(M.NONE)

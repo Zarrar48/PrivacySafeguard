@@ -8,7 +8,7 @@ class DomainError(Exception):
 
 class UnsupportedFileType(DomainError):
     code = "unsupported_file_type"
-    message = "Only .csv, .xlsx and .xls files are supported."
+    message = "Only .csv, .tsv, .txt, .xlsx and .xls files are supported."
 
 
 class FileTooLarge(DomainError):
@@ -65,3 +65,43 @@ class DecryptionFailed(DomainError):
 class RateLimited(DomainError):
     code = "rate_limited"
     message = "Too many requests. Please wait a moment and try again."
+
+
+class NothingToDecrypt(DomainError):
+    code = "nothing_to_decrypt"
+    message = "This file has no cells encrypted by PrivacyGuard."
+
+
+class NoKey(DomainError):
+    code = "no_key"
+    message = "Nothing was encrypted in this job, so it has no key."
+
+
+# --- Key history and device unlock ---
+class VaultLocked(DomainError):
+    code = "vault_locked"
+    message = "Unlock your key history to continue."
+
+
+class UnlockFailed(DomainError):
+    code = "unlock_failed"
+    message = "Verification failed. Try again."
+
+
+class UnlockNotSetUp(DomainError):
+    code = "unlock_not_set_up"
+    message = "Set up device unlock first."
+
+
+class WeakPassword(ValidationFailed):
+    message = "Use a password of 8 to 128 characters."
+
+
+class HistoryEntryNotFound(DomainError):
+    code = "history_entry_not_found"
+    message = "This history entry was not found."
+
+
+class SavedKeyNotFound(DomainError):
+    code = "saved_key_not_found"
+    message = "No saved key matches this file."

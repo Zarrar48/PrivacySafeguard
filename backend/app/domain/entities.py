@@ -20,6 +20,7 @@ class Dataset:
     data: dict[str, list[str]]
     source_format: FileFormat
     sheet: str | None = None
+    delimiter: str | None = None
 
     @property
     def row_count(self) -> int:
@@ -32,9 +33,13 @@ class Dataset:
         end = self.row_count if stop is None else min(stop, self.row_count)
         return [[self.data[name][index] for name in self.columns] for index in range(start, end)]
 
+    def head(self, count: int) -> "Dataset":
+        data = {name: values[:count] for name, values in self.data.items()}
+        return Dataset(self.columns, data, self.source_format, self.sheet, self.delimiter)
+
     def with_columns(self, replacements: Mapping[str, list[str]]) -> "Dataset":
         merged = {**self.data, **replacements}
-        return Dataset(self.columns, merged, self.source_format, self.sheet)
+        return Dataset(self.columns, merged, self.source_format, self.sheet, self.delimiter)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +61,13 @@ class SheetInfo:
 class ReadResult:
     dataset: Dataset
     sheets: tuple[SheetInfo, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class WritePlan:
+    original: bytes | None = None
+    changed: frozenset[str] = frozenset()
+    guarded: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,19 +131,11 @@ class RiskAssessment:
 class ColumnPolicy:
     column: str
     method: ProtectionMethod
-    params: Mapping[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class ProtectionOptions:
-    salted_hash: bool = True
-    redaction_text: str = "REDACTED"
 
 
 @dataclass(frozen=True, slots=True)
 class ProtectionPolicy:
     columns: tuple[ColumnPolicy, ...]
-    options: ProtectionOptions = field(default_factory=ProtectionOptions)
 
     def for_column(self, name: str) -> ColumnPolicy | None:
         return next((item for item in self.columns if item.column == name), None)
@@ -141,17 +145,35 @@ class ProtectionPolicy:
 class AppliedPolicy:
     column: str
     entity_type: EntityType | None
-    requested_method: ProtectionMethod
-    applied_method: ProtectionMethod
-    params: Mapping[str, str]
-    fallback: bool
-    salted: bool | None = None
+    method: ProtectionMethod
 
 
 @dataclass(frozen=True, slots=True)
 class ProtectionResult:
     dataset: Dataset
     applied: tuple[AppliedPolicy, ...]
+
+    @property
+    def encrypted_columns(self) -> tuple[str, ...]:
+        return tuple(item.column for item in self.applied if item.method != ProtectionMethod.NONE)
+
+
+# --- Keys ---
+@dataclass(frozen=True, slots=True)
+class KeyInfo:
+    method: ProtectionMethod
+    key_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class CellKey:
+    method: ProtectionMethod
+    key_id: str
+    material: bytes = field(repr=False)
+
+    @property
+    def info(self) -> KeyInfo:
+        return KeyInfo(self.method, self.key_id)
 
 
 # --- Jobs ---
@@ -162,7 +184,6 @@ class Job:
     status: JobStatus
     created_at: datetime
     file_expires_at: datetime
-    key_expires_at: datetime | None
     source_name: str
     output_name: str
     file_format: FileFormat
@@ -172,12 +193,56 @@ class Job:
     risk_after: int | None = None
     risk_before_level: RiskLevel | None = None
     risk_after_level: RiskLevel | None = None
+    key_ids: tuple[str, ...] = ()
     key_downloaded: bool = False
     decrypted_downloaded: bool = False
 
 
+# --- Key history ---
 @dataclass(frozen=True, slots=True)
-class EncryptedBundle:
-    token: bytes
-    key: bytes
-    payload_sha256: str
+class ColumnTreatment:
+    column: str
+    method: ProtectionMethod
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryEntry:
+    entry_id: str
+    created_at: datetime
+    source_name: str
+    output_name: str
+    file_format: FileFormat
+    rows: int
+    columns: int
+    keys: tuple[KeyInfo, ...]
+    treatments: tuple[ColumnTreatment, ...]
+    risk_before: int
+    risk_after: int
+    risk_before_level: RiskLevel
+    risk_after_level: RiskLevel
+
+    @property
+    def encrypted_columns(self) -> tuple[str, ...]:
+        return tuple(
+            item.column for item in self.treatments if item.method != ProtectionMethod.NONE
+        )
+
+
+# --- Device unlock ---
+@dataclass(frozen=True, slots=True)
+class VerifiedCredential:
+    credential_id: bytes
+    public_key: bytes
+    sign_count: int
+    transports: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Passkey:
+    credential_id: bytes
+    public_key: bytes
+    sign_count: int
+    transports: tuple[str, ...]
+    label: str
+    created_at: datetime
+    last_used_at: datetime | None = None

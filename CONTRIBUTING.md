@@ -4,7 +4,7 @@ Thanks for helping. This project values small, well-tested changes.
 
 ## Set up
 
-You need Git, Python 3.13, Node.js 24 or newer (the repo pins 26 in `.nvmrc`) and, optionally, Docker.
+You need Git, Python 3.13, Node.js 24 or newer (the repo pins 26 in `.nvmrc`) and, optionally, Docker for `docker compose up --build`.
 
 ```bash
 git clone https://github.com/Zarrar48/PrivacySafeguard.git
@@ -19,7 +19,7 @@ npm run dev
 npm run check
 ```
 
-It runs ruff, mypy, import-linter, ESLint, TypeScript, Prettier, the gradient and comment checks, every test suite, the production build and the dependency audits. Run `npm run e2e` too when you change user-facing behaviour (first run: `npx --prefix frontend playwright install chromium`).
+It runs ruff, mypy, import-linter, ESLint, TypeScript, Prettier, the gradient, comment and contrast checks, every test suite with its coverage thresholds, the production build and the dependency audits. Run `npm run e2e` too when you change user-facing behaviour (first run: `npx --prefix frontend playwright install chromium`).
 
 ## House rules
 

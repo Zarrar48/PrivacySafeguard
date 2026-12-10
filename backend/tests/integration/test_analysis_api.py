@@ -52,10 +52,11 @@ def test_analyze_sample_csv(client: TestClient, sample_csv_bytes: bytes) -> None
     assert body["risk_before"]["level"] in {"high", "critical"}
     assert body["risk_before"]["score"] >= 76
     suggested = {item["column"]: item["method"] for item in body["suggested_policy"]}
-    assert suggested["cnic"] == "mask"
-    assert suggested["email"] == "hash"
-    assert suggested["name"] == "pseudonymize"
-    assert suggested["salary"] == "generalize"
+    assert suggested["cnic"] == "fernet"
+    assert suggested["email"] == "fernet"
+    assert suggested["name"] == "fernet"
+    assert suggested["salary"] == "fernet"
+    assert suggested["department"] == "none"
 
 
 def test_analyze_accepts_an_empty_body(client: TestClient, sample_csv_bytes: bytes) -> None:
@@ -124,17 +125,12 @@ def test_protect_preview_applies_default_policy(
     assert response.status_code == 200
     body = response.json()
     row = dict(zip(body["columns"], body["rows"][0], strict=True))
-    assert row["name"] == "USER_001"
-    assert row["cnic"] == "35202-*******-*"
-    assert row["phone"] == "+92 3** *******"
-    assert re.fullmatch(r"[0-9a-f]{64}", row["email"])
-    assert row["age"] == "18-25"
-    assert row["city"] == "Punjab"
-    assert row["salary"] == "50k-75k"
+    for column in ("name", "cnic", "phone", "email", "age", "city", "salary"):
+        assert re.fullmatch(r"PG1\.[0-9a-f]{12}\.[A-Za-z0-9_-]+=*", row[column]), column
     assert row["department"] == "AI"
     assert body["risk_before"]["score"] >= 76
-    assert body["risk_after"]["score"] <= 50
-    assert body["risk_after"]["level"] in {"low", "medium"}
+    assert body["risk_after"]["score"] <= 25
+    assert body["risk_after"]["level"] == "low"
     assert len(body["policy_applied"]) == 8
 
 
@@ -142,10 +138,10 @@ def test_sample_csv_headline_scores(client: TestClient, sample_csv_bytes: bytes)
     file_id = upload(client, sample_csv_bytes)
     body = client.post(f"/api/v1/files/{file_id}/protect-preview", json={}).json()
     assert 92 <= body["risk_before"]["score"] <= 98
-    assert 24 <= body["risk_after"]["score"] <= 30
+    assert 10 <= body["risk_after"]["score"] <= 20
 
 
-def test_protect_preview_honours_requested_policy(
+def test_protect_preview_honours_requested_ciphers(
     client: TestClient, sample_csv_bytes: bytes
 ) -> None:
     file_id = upload(client, sample_csv_bytes)
@@ -153,39 +149,58 @@ def test_protect_preview_honours_requested_policy(
         f"/api/v1/files/{file_id}/protect-preview",
         json={
             "policy": [
-                {"column": "cnic", "method": "redact", "params": {"text": "[gone]"}},
-                {"column": "age", "method": "generalize", "params": {"band_size": "10"}},
-                {"column": "email", "method": "hash"},
+                {"column": "cnic", "method": "rsa"},
+                {"column": "age", "method": "saes"},
+                {"column": "email", "method": "vigenere"},
+                {"column": "name", "method": "monoalphabetic"},
+                {"column": "city", "method": "none"},
             ],
-            "options": {"salted_hash": False, "redaction_text": "X"},
         },
     )
     body = response.json()
     row = dict(zip(body["columns"], body["rows"][0], strict=True))
-    assert row["cnic"] == "[gone]"
-    assert row["age"] == "20-29"
-    applied = {item["column"]: item for item in body["policy_applied"]}
-    assert applied["email"]["salted"] is False
-    assert applied["name"]["applied_method"] == "pseudonymize"
+    assert row["cnic"].startswith("PGR.")
+    assert re.fullmatch(r"PGS\.[0-9a-f]{12}\.(?:[0-9a-f]{4}){2,}", row["age"])
+    assert row["email"].startswith("PGV.")
+    assert "@" in row["email"]
+    assert row["name"].startswith("PGM.")
+    assert row["city"] == "Sargodha"
+    applied = {item["column"]: item["method"] for item in body["policy_applied"]}
+    assert applied == {
+        "name": "monoalphabetic",
+        "cnic": "rsa",
+        "phone": "fernet",
+        "email": "vigenere",
+        "age": "saes",
+        "city": "none",
+        "salary": "fernet",
+        "department": "none",
+    }
 
 
-def test_protect_preview_reports_fallbacks(client: TestClient, sample_csv_bytes: bytes) -> None:
+def test_classical_ciphers_leave_more_risk_than_modern_ones(
+    client: TestClient, sample_csv_bytes: bytes
+) -> None:
     file_id = upload(client, sample_csv_bytes)
-    body = client.post(
-        f"/api/v1/files/{file_id}/protect-preview",
-        json={"policy": [{"column": "name", "method": "generalize"}]},
-    ).json()
-    applied = {item["column"]: item for item in body["policy_applied"]}
-    assert applied["name"]["fallback"] is True
-    assert applied["name"]["applied_method"] == "redact"
+    columns = ["name", "cnic", "phone", "email", "age", "city", "salary"]
+
+    def risk_after(method: str) -> int:
+        policy = [{"column": column, "method": method} for column in columns]
+        body = client.post(
+            f"/api/v1/files/{file_id}/protect-preview", json={"policy": policy}
+        ).json()
+        return int(body["risk_after"]["score"])
+
+    assert risk_after("rsa") < risk_after("saes") < risk_after("monoalphabetic")
 
 
 @pytest.mark.parametrize(
     "policy",
     [
-        [{"column": "ghost", "method": "mask"}],
+        [{"column": "ghost", "method": "fernet"}],
         [{"column": "age", "method": "shred"}],
-        [{"column": "age", "method": "mask", "params": {"text": "x"}}],
+        [{"column": "age", "method": "mask"}],
+        [{"column": "age", "method": "fernet", "params": {"text": "x"}}],
     ],
 )
 def test_protect_preview_rejects_invalid_policy(

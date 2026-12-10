@@ -1,4 +1,4 @@
-import { expect, type Download, type Page } from '@playwright/test';
+import { expect, type Download, type Locator, type Page } from '@playwright/test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,8 +8,11 @@ export const SAMPLE_DIR = fileURLToPath(new URL('../../sample_data/', import.met
 export const SAMPLE_CSV = join(SAMPLE_DIR, 'sample.csv');
 export const SAMPLE_XLSX = join(SAMPLE_DIR, 'sample.xlsx');
 
+export const TOKEN = /^PG1\.[0-9a-f]{12}\./;
+export const RESTORED = 'Restored 21 values in 7 columns across 3 rows.';
+
 export interface Artifacts {
-  encrypted: string;
+  protected: string;
   key: string;
   keyText: string;
   audit: string;
@@ -32,10 +35,16 @@ export async function goToStep(page: Page, button: string, heading: string): Pro
   await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 }
 
+// A table on wide screens, one card per column below 1024 pixels.
+export function detectedColumns(page: Page): Locator {
+  const name = 'Detected sensitive columns';
+  return page.getByRole('table', { name }).or(page.getByRole('list', { name }));
+}
+
 export async function reachProtect(page: Page): Promise<void> {
   await uploadSample(page);
   await goToStep(page, 'Find sensitive data', 'What was found');
-  await expect(page.getByRole('table', { name: 'Detected sensitive columns' })).toBeVisible();
+  await expect(detectedColumns(page)).toBeVisible();
   await goToStep(page, 'See the risk', 'Privacy risk');
   await goToStep(page, 'Choose protection', 'Choose how to protect each column');
 }
@@ -56,19 +65,19 @@ export async function encryptAndDownload(page: Page): Promise<Artifacts> {
     await page.getByRole('button', { name }).click();
     return saveDownload(await pending, directory);
   };
-  const encrypted = await download('Download sample.pguard');
+  const protectedFile = await download('Download sample.encrypted.csv');
   const key = await download('Download sample.key');
   const audit = await download('Download sample.audit.json');
-  return { encrypted, key, keyText: readFileSync(key, 'utf8').trim(), audit };
+  return { protected: protectedFile, key, keyText: readFileSync(key, 'utf8').trim(), audit };
 }
 
 export async function decryptWith(
   page: Page,
-  encrypted: string,
+  file: string,
   key: { file: string } | { text: string },
 ): Promise<void> {
   await page.goto('/decrypt');
-  await page.getByLabel('Drop the .pguard file').setInputFiles(encrypted);
+  await page.getByLabel('Drop the encrypted file').setInputFiles(file);
   if ('file' in key) {
     await page.getByLabel('Drop the .key file').setInputFiles(key.file);
   } else {

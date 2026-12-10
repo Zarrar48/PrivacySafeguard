@@ -28,7 +28,7 @@ describe('HomePage', () => {
     );
     expect(screen.getByRole('link', { name: 'Decrypt' })).toHaveAttribute('href', '/decrypt');
     expect(screen.getByRole('button', { name: 'Try with sample data' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: /before and after protection/ })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: /before and after encryption/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(8);
   });

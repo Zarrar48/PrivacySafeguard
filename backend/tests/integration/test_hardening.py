@@ -17,7 +17,7 @@ REQUIRED_PATHS = {
     ("get", "/health"),
     ("post", "/api/v1/files/upload"),
     ("post", "/api/v1/files/{file_id}/process-encrypt"),
-    ("get", "/api/v1/jobs/{job_id}/encrypted"),
+    ("get", "/api/v1/jobs/{job_id}/protected"),
     ("get", "/api/v1/jobs/{job_id}/key"),
     ("get", "/api/v1/jobs/{job_id}/audit"),
     ("post", "/api/v1/decrypt"),
@@ -28,6 +28,17 @@ REQUIRED_PATHS = {
     ("get", "/api/v1/jobs/{job_id}/decrypted"),
     ("delete", "/api/v1/files/{file_id}"),
     ("delete", "/api/v1/jobs/{job_id}"),
+    ("get", "/api/v1/vault"),
+    ("post", "/api/v1/vault/passkeys/options"),
+    ("post", "/api/v1/vault/passkeys"),
+    ("post", "/api/v1/vault/unlock/options"),
+    ("post", "/api/v1/vault/unlock"),
+    ("post", "/api/v1/vault/password"),
+    ("post", "/api/v1/vault/unlock/password"),
+    ("post", "/api/v1/vault/lock"),
+    ("get", "/api/v1/history"),
+    ("get", "/api/v1/history/{entry_id}/key"),
+    ("delete", "/api/v1/history/{entry_id}"),
 }
 
 
@@ -93,7 +104,7 @@ def test_uploads_and_decrypts_are_rate_limited(
     blocked = client.post("/api/v1/files/upload", files=files)
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "rate_limited"
-    decrypt = client.post("/api/v1/decrypt", files={"file": ("a.pguard", b"x")}, data={"key": "k"})
+    decrypt = client.post("/api/v1/decrypt", files={"file": ("a.csv", b"x")}, data={"key": "k"})
     assert decrypt.status_code == 429
     assert client.get("/health").status_code == 200
     clock.advance(seconds=61)

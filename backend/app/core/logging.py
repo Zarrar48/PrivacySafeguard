@@ -13,6 +13,8 @@ REDACTED = "[redacted]"
 _SENSITIVE_PATTERNS = (
     re.compile(r"[A-Za-z0-9_-]{43}="),
     re.compile(r"gAAAA[A-Za-z0-9_-]{20,}={0,2}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END[A-Z ]*-----|$)", re.S),
+    re.compile(r"PG[1RSVM]\.[0-9a-f]{12}\.\S+"),
     re.compile(r"(?<!\d)\d{5}-\d{7}-\d(?!\d)"),
     re.compile(r"(?<![\w+])(?:(?:\+|00)?92[\s-]?|0)?3\d{2}[\s-]?\d{7}(?!\d)"),
     re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),

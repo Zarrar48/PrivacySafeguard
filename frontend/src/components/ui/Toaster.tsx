@@ -38,7 +38,7 @@ export function Toaster() {
           </Toast.Close>
         </Toast.Root>
       ))}
-      <Toast.Viewport className="fixed right-4 bottom-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 outline-none" />
+      <Toast.Viewport className="fixed right-4 bottom-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 outline-none max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]" />
     </Toast.Provider>
   );
 }

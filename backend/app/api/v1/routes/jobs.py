@@ -14,12 +14,12 @@ async def get_job(job_id: str, service: JobServiceDep) -> JobOut:
     return job_to_out(await run_in_threadpool(service.get, job_id))
 
 
-@router.get("/{job_id}/encrypted", summary="Download the .pguard file")
-async def download_encrypted(job_id: str, service: JobServiceDep) -> Response:
-    return download_response(await run_in_threadpool(service.encrypted, job_id))
+@router.get("/{job_id}/protected", summary="Download the protected file in its original format")
+async def download_protected(job_id: str, service: JobServiceDep) -> Response:
+    return download_response(await run_in_threadpool(service.protected, job_id))
 
 
-@router.get("/{job_id}/key", summary="Download the .key file")
+@router.get("/{job_id}/key", summary="Download the .key file while the job is fresh")
 async def download_key(job_id: str, service: JobServiceDep) -> Response:
     return download_response(await run_in_threadpool(service.key, job_id))
 
@@ -35,7 +35,9 @@ async def download_decrypted(job_id: str, service: JobServiceDep) -> Response:
 
 
 @router.delete(
-    "/{job_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Purge a job and its key now"
+    "/{job_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a job's files now (saved keys stay in history)",
 )
 async def purge_job(job_id: str, service: JobServiceDep) -> Response:
     await run_in_threadpool(service.purge, job_id)

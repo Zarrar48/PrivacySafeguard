@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 async function tabTo(page: Page, target: RegExp, limit = 250): Promise<void> {
   for (let attempt = 0; attempt < limit; attempt += 1) {
@@ -33,17 +33,22 @@ test('the main flow works with the keyboard alone', async ({ page }) => {
     page.getByRole('heading', { name: 'Choose how to protect each column' }),
   ).toBeVisible();
 
-  await tabTo(page, /^Recommended$/);
+  const ciphers = page.getByRole('radiogroup', { name: 'Cipher for every sensitive column' });
+  await tabTo(page, /^Fernet$/);
+  await expect(ciphers.getByRole('radio', { name: 'Fernet' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Maximum privacy' })).toBeFocused();
+  await expect(ciphers.getByRole('radio', { name: 'RSA' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(ciphers.getByRole('radio', { name: 'S-AES' })).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(page.getByRole('radio', { name: 'Maximum privacy' })).toBeChecked();
+  await expect(ciphers.getByRole('radio', { name: 'S-AES' })).toBeChecked();
 
   await press(page, /^Continue to encryption$/);
   await expect(page.getByRole('heading', { name: 'Encrypt', exact: true })).toBeVisible();
   await press(page, /^Encrypt and create files$/);
   await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download sample.key' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Keys in this file' })).toContainText('S-AES');
+  await expect(page.getByRole('button', { name: 'Download sample.encrypted.csv' })).toBeVisible();
 });
 
 test('focus is always visible', async ({ page }) => {

@@ -1,0 +1,52 @@
+name: privacyguard
+
+services:
+  backend:
+    build: ./backend
+    image: privacyguard-backend:1.0.0
+    environment:
+      PG_ENV: production
+      PG_STORAGE_DIR: /data
+      PG_MAX_UPLOAD_MB: "200"
+      PG_MAX_DECRYPT_MB: "1024"
+      PG_CORS_ORIGINS: http://127.0.0.1:8080,http://localhost:8080
+    volumes:
+      - storage:/data
+    networks:
+      - private
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: privacyguard-frontend:1.0.0
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - private
+      - edge
+    depends_on:
+      backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  private:
+    internal: true
+  edge: {}
+
+volumes:
+  storage: {}

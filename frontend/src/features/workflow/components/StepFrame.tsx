@@ -37,23 +37,25 @@ export function StepFrame({
       </header>
       {children}
       {(onBack ?? onNext) && (
-        <footer className="rule flex flex-wrap items-center justify-between gap-3 border-x-0 border-b-0 border-line pt-5">
+        <footer className="rule flex flex-col gap-3 border-x-0 border-b-0 border-line pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           {onBack ? (
             <Button
               variant="ghost"
               icon={<ArrowLeft aria-hidden className="size-4" strokeWidth={1.75} />}
               onClick={onBack}
+              className="max-sm:w-full"
             >
               {backLabel}
             </Button>
           ) : (
-            <span />
+            <span className="max-sm:hidden" />
           )}
           {onNext && (
             <Button
               disabled={nextDisabled}
               icon={<ArrowRight aria-hidden className="size-4" strokeWidth={1.75} />}
               onClick={onNext}
+              className="max-sm:min-h-12 max-sm:w-full"
             >
               {nextLabel}
             </Button>

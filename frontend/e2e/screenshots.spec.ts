@@ -1,8 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { decryptWith, encryptAndDownload, reachProtect, setTheme } from './helpers';
+import { TOKEN, decryptWith, encryptAndDownload, reachProtect, setTheme } from './helpers';
 
 const OUT = fileURLToPath(new URL('../../docs/screenshots/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
@@ -19,7 +19,7 @@ test('desktop screenshots in light and dark', async ({ page }) => {
   await shot(page, 'home-light');
 
   await reachProtect(page);
-  await expect(page.getByText('35202-*******-*')).toBeVisible();
+  await expect(page.getByText(TOKEN).first()).toBeVisible();
   await shot(page, 'protect-light');
 
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -36,13 +36,17 @@ test('desktop screenshots in light and dark', async ({ page }) => {
   const artifacts = await encryptAndDownload(page);
 
   await page.goto('/decrypt');
-  await page.getByLabel('Drop the .pguard file').setInputFiles(artifacts.encrypted);
+  await page.getByLabel('Drop the encrypted file').setInputFiles(artifacts.protected);
   await page.getByLabel('Drop the .key file').setInputFiles(artifacts.key);
   await shot(page, 'decrypt-light');
 
-  await decryptWith(page, artifacts.encrypted, { text: 'A'.repeat(43) + '=' });
+  await decryptWith(page, artifacts.protected, { text: 'A'.repeat(43) + '=' });
   await expect(page.getByRole('alert')).toContainText('Decryption failed');
   await shot(page, 'decrypt-failure-light');
+
+  await page.goto('/history');
+  await expect(page.getByRole('heading', { name: 'Unlock your key history' })).toBeVisible();
+  await shot(page, 'history-locked-light');
 });
 
 test.describe('mobile', () => {
@@ -51,7 +55,7 @@ test.describe('mobile', () => {
   test('mobile protect screenshot', async ({ page }) => {
     await setTheme(page, 'light');
     await reachProtect(page);
-    await expect(page.getByText('35202-*******-*')).toBeVisible();
+    await expect(page.getByText(TOKEN).first()).toBeVisible();
     await shot(page, 'mobile-protect');
   });
 });

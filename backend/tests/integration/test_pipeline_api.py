@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import logging
+import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -67,7 +68,7 @@ def make_client(
 
 def upload(client: TestClient, data: bytes, name: str = "sample.csv") -> str:
     response = client.post("/api/v1/files/upload", files={"file": (name, data)})
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
     return str(response.json()["file_id"])
 
 
@@ -80,28 +81,53 @@ def process(client: TestClient, data: bytes, name: str = "sample.csv", **body: o
 
 def fetch(client: TestClient, job: dict) -> tuple[bytes, bytes, dict]:
     base = f"/api/v1/jobs/{job['job_id']}"
-    encrypted = client.get(f"{base}/encrypted").content
+    protected = client.get(f"{base}/protected").content
     key = client.get(f"{base}/key").content
     audit = client.get(f"{base}/audit").json()
-    return encrypted, key, audit
+    return protected, key, audit
 
 
-def decrypt(client: TestClient, encrypted: bytes, key: bytes, *, as_text: bool = False):
+def decrypt(
+    client: TestClient,
+    protected: bytes,
+    key: bytes,
+    *,
+    name: str = "sample.encrypted.csv",
+    as_text: bool = False,
+):
     if as_text:
         return client.post(
-            "/api/v1/decrypt",
-            files={"file": ("sample.pguard", encrypted)},
-            data={"key": key.decode().strip()},
+            "/api/v1/decrypt", files={"file": (name, protected)}, data={"key": key.decode().strip()}
         )
     return client.post(
-        "/api/v1/decrypt",
-        files={"file": ("sample.pguard", encrypted), "key_file": ("sample.key", key)},
+        "/api/v1/decrypt", files={"file": (name, protected), "key_file": ("sample.key", key)}
     )
 
 
+def rows_of(data: bytes, delimiter: str = ",") -> list[list[str]]:
+    return list(csv.reader(io.StringIO(data.decode("utf-8-sig")), delimiter=delimiter))
+
+
 def cell_values(data: bytes) -> set[str]:
-    rows = list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))[1:]
-    return {cell for row in rows for cell in row if len(cell) >= 4}
+    return {cell for row in rows_of(data)[1:] for cell in row if len(cell) >= 4}
+
+
+def key_secrets(key_file: bytes) -> list[str]:
+    return [str(item["key"]) for item in json.loads(key_file)["keys"]]
+
+
+def fernet_key_id(job: dict) -> str:
+    return next(str(key["key_id"]) for key in job["keys"] if key["algorithm"] == "fernet")
+
+
+TOKEN = re.compile(r"^PG1\.[0-9a-f]{12}\.[A-Za-z0-9_-]+=*$")
+SENSITIVE_COLUMNS = ["name", "cnic", "phone", "email", "age", "city", "salary"]
+MIXED_POLICY = [
+    {"column": "name", "method": "monoalphabetic"},
+    {"column": "cnic", "method": "rsa"},
+    {"column": "phone", "method": "saes"},
+    {"column": "email", "method": "vigenere"},
+]
 
 
 # --- Process and encrypt ---
@@ -111,40 +137,64 @@ def test_process_encrypt_returns_downloads_and_risk(
     job = process(client, sample_csv_bytes)
     assert job["status"] == "completed"
     assert job["rows_processed"] == 3
+    assert job["format"] == "csv"
     assert job["risk_before"]["score"] >= 76
-    assert job["risk_after"]["score"] <= 50
-    assert job["downloads"]["encrypted"]["filename"] == "sample.pguard"
+    assert job["risk_after"]["score"] <= 25
+    assert job["encrypted_columns"] == SENSITIVE_COLUMNS
+    assert job["key_saved"] is True
+    assert [key["algorithm"] for key in job["keys"]] == ["fernet"]
+    assert re.fullmatch(r"[0-9a-f]{12}", fernet_key_id(job))
+    assert job["downloads"]["protected"]["filename"] == "sample.encrypted.csv"
     assert job["downloads"]["key"]["filename"] == "sample.key"
     assert job["downloads"]["audit"]["filename"] == "sample.audit.json"
-    assert job["downloads"]["key"]["size_bytes"] == 45
-    assert job["key_expires_at"] < job["file_expires_at"]
-    assert job["protected_preview"]["rows"][0][0] == "USER_001"
+    key_file = client.get(job["downloads"]["key"]["url"]).content
+    assert job["downloads"]["key"]["size_bytes"] == len(key_file)
+    assert TOKEN.fullmatch(job["protected_preview"]["rows"][0][0])
     assert len(job["policy_applied"]) == 8
 
 
 def test_downloads_have_safe_headers(client: TestClient, sample_csv_bytes: bytes) -> None:
     job = process(client, sample_csv_bytes)
-    for kind, name in [
-        ("encrypted", "sample.pguard"),
-        ("key", "sample.key"),
-        ("audit", "sample.audit.json"),
+    for kind, name, media in [
+        ("protected", "sample.encrypted.csv", "text/csv"),
+        ("key", "sample.key", "application/json"),
+        ("audit", "sample.audit.json", "application/json"),
     ]:
         response = client.get(f"/api/v1/jobs/{job['job_id']}/{kind}")
         assert response.status_code == 200
         assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+        assert response.headers["content-type"].startswith(media)
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["x-content-type-options"] == "nosniff"
 
 
-def test_artifact_formats(client: TestClient, sample_csv_bytes: bytes) -> None:
+def test_only_chosen_columns_change_and_the_rest_is_preserved(
+    client: TestClient, sample_csv_bytes: bytes
+) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, audit = fetch(client, job)
-    assert encrypted.startswith(b"PGUARD1\n")
+    protected, key, audit = fetch(client, job)
+    original, changed = rows_of(sample_csv_bytes), rows_of(protected)
+    assert changed[0] == original[0]
+    assert len(changed) == len(original)
+    header = original[0]
+    for before, after in zip(original[1:], changed[1:], strict=True):
+        for column, old, new in zip(header, before, after, strict=True):
+            if column in SENSITIVE_COLUMNS and old:
+                assert TOKEN.fullmatch(new), column
+                assert fernet_key_id(job) in new
+            else:
+                assert new == old, column
     assert key.endswith(b"\n")
-    assert len(key.strip()) == 44
-    Fernet(key.strip())
-    assert audit["encryption"]["payload_sha256"] == hashlib.sha256(encrypted).hexdigest()
-    assert audit["schema_version"] == 1
+    key_file = json.loads(key)
+    assert key_file["format"] == "privacyguard-keys"
+    assert [item["algorithm"] for item in key_file["keys"]] == ["fernet"]
+    Fernet(key_file["keys"][0]["key"])
+    assert audit["schema_version"] == 3
+    assert audit["output"]["sha256"] == hashlib.sha256(protected).hexdigest()
+    assert audit["output"]["filename"] == "sample.encrypted.csv"
+    assert [item["key_id"] for item in audit["encryption"]["keys"]] == [fernet_key_id(job)]
+    assert audit["encryption"]["keys"][0]["algorithm"] == "fernet"
+    assert audit["encryption"]["encrypted_columns"] == SENSITIVE_COLUMNS
     assert audit["app"] == {"name": "PrivacyGuard", "version": "1.0.0"}
 
 
@@ -155,110 +205,224 @@ def test_original_upload_is_deleted_after_processing(
     assert list((settings.storage_dir / "uploads").iterdir()) == []
     again = client.post(f"/api/v1/files/{job['file_id']}/process-encrypt", json={})
     assert again.status_code == 404
-    assert sorted(path.suffix for path in (settings.storage_dir / "keys").iterdir()) == [".key"]
+    assert not (settings.storage_dir / "keys").exists()
+    assert (settings.storage_dir / "vault" / "vault.sqlite3").exists()
 
 
 def test_storage_never_holds_plaintext(
     client: TestClient, settings: Settings, sample_csv_bytes: bytes
 ) -> None:
-    process(client, sample_csv_bytes)
+    job = process(client, sample_csv_bytes, policy=MIXED_POLICY)
+    key = client.get(f"/api/v1/jobs/{job['job_id']}/key").content
+    secrets = [secret.encode() for secret in key_secrets(key)]
     for path in settings.storage_dir.rglob("*"):
         if path.is_file():
             content = path.read_bytes()
-            for value in (b"35202-1234567-1", b"ahmad@example.com", b"Ahmad Ibrahim"):
+            for value in (b"35202-1234567-1", b"ahmad@example.com", *secrets):
                 assert value not in content, path.name
 
 
 # --- Round trip ---
-def test_round_trip_with_key_file(client: TestClient, sample_csv_bytes: bytes) -> None:
+def test_round_trip_with_key_file_restores_the_original(
+    client: TestClient, sample_csv_bytes: bytes
+) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, _ = fetch(client, job)
-    response = decrypt(client, encrypted, key)
-    assert response.status_code == 200
+    protected, key, _ = fetch(client, job)
+    response = decrypt(client, protected, key)
+    assert response.status_code == 200, response.text
     body = response.json()
     assert body["format"] == "csv"
-    assert body["filename"] == "sample.csv"
+    assert body["filename"] == "sample.decrypted.csv"
     assert body["row_count"] == 3
-    assert body["columns"][0] == "name"
-    assert body["preview"]["rows"][0][:3] == ["USER_001", "35202-*******-*", "'+92 3** *******"]
+    assert body["decrypted_columns"] == SENSITIVE_COLUMNS
+    assert body["decrypted_cells"] == 21
+    assert body["preview"]["rows"] == rows_of(sample_csv_bytes)[1:]
     download = client.get(body["download"]["url"])
     assert download.status_code == 200
-    assert download.headers["content-disposition"] == 'attachment; filename="sample.csv"'
-    rows = list(csv.reader(io.StringIO(download.content.decode("utf-8-sig"))))
-    assert rows[0][0] == "name"
-    assert rows[1][0] == "USER_001"
+    assert download.headers["content-disposition"] == 'attachment; filename="sample.decrypted.csv"'
+    assert rows_of(download.content) == rows_of(sample_csv_bytes)
     assert client.get(body["download"]["url"]).status_code == 410
 
 
 def test_round_trip_with_pasted_key(client: TestClient, sample_csv_bytes: bytes) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, _ = fetch(client, job)
-    assert decrypt(client, encrypted, key, as_text=True).status_code == 200
+    protected, key, _ = fetch(client, job)
+    assert decrypt(client, protected, key, as_text=True).status_code == 200
+    bare = key_secrets(key)[0].encode()
+    assert decrypt(client, protected, bare, as_text=True).status_code == 200
 
 
-def test_decrypted_output_contains_no_raw_values(
+def test_round_trip_with_every_cipher_in_one_file(
     client: TestClient, sample_csv_bytes: bytes
 ) -> None:
-    job = process(client, sample_csv_bytes)
-    encrypted, key, _ = fetch(client, job)
-    body = decrypt(client, encrypted, key).json()
-    restored = client.get(body["download"]["url"]).content
-    assert not cell_values(restored) & cell_values(sample_csv_bytes)
+    job = process(client, sample_csv_bytes, policy=MIXED_POLICY)
+    assert [key["algorithm"] for key in job["keys"]] == [
+        "fernet",
+        "rsa",
+        "saes",
+        "vigenere",
+        "monoalphabetic",
+    ]
+    applied = {item["column"]: item["method"] for item in job["policy_applied"]}
+    assert applied["cnic"] == "rsa"
+    protected, key, audit = fetch(client, job)
+    header, first = rows_of(protected)[0], rows_of(protected)[1]
+    row = dict(zip(header, first, strict=True))
+    assert row["name"].startswith("PGM.")
+    assert row["cnic"].startswith("PGR.")
+    assert row["phone"].startswith("PGS.")
+    assert row["email"].startswith("PGV.")
+    assert row["age"].startswith("PG1.")
+    assert row["department"] == "AI"
+    assert len(key_secrets(key)) == 5
+    assert len(audit["encryption"]["keys"]) == 5
+    for as_text in (False, True):
+        body = decrypt(client, protected, key, as_text=as_text).json()
+        assert body["decrypted_cells"] == 21
+        assert rows_of(client.get(body["download"]["url"]).content) == rows_of(sample_csv_bytes)
 
 
-def test_xlsx_round_trip_keeps_the_sheet(client: TestClient, sample_xlsx_bytes: bytes) -> None:
+def test_one_bare_key_cannot_open_a_file_that_needs_several(
+    client: TestClient, sample_csv_bytes: bytes
+) -> None:
+    job = process(client, sample_csv_bytes, policy=MIXED_POLICY)
+    protected, key, _ = fetch(client, job)
+    for secret in key_secrets(key):
+        response = decrypt(client, protected, secret.encode(), as_text=True)
+        error = response.json()["error"]
+        assert (error["code"], error["message"]) == tuple(GENERIC_FAILURE.values())
+
+
+@pytest.mark.parametrize("method", ["rsa", "saes", "vigenere", "monoalphabetic"])
+def test_a_single_cipher_file_opens_with_its_bare_key(
+    client: TestClient, sample_csv_bytes: bytes, method: str
+) -> None:
+    policy = [{"column": column, "method": method} for column in SENSITIVE_COLUMNS]
+    job = process(client, sample_csv_bytes, policy=policy)
+    protected, key, _ = fetch(client, job)
+    [secret] = key_secrets(key)
+    body = decrypt(client, protected, secret.encode(), as_text=True).json()
+    assert rows_of(client.get(body["download"]["url"]).content) == rows_of(sample_csv_bytes)
+
+
+def test_xlsx_round_trip_keeps_every_sheet_and_type(
+    client: TestClient, sample_xlsx_bytes: bytes
+) -> None:
     job = process(client, sample_xlsx_bytes, "sample.xlsx", sheet="Students")
-    encrypted, key, _ = fetch(client, job)
-    body = decrypt(client, encrypted, key).json()
+    assert job["downloads"]["protected"]["filename"] == "sample.encrypted.xlsx"
+    protected, key, _ = fetch(client, job)
+    encrypted_book = load_workbook(io.BytesIO(protected))
+    original_book = load_workbook(io.BytesIO(sample_xlsx_bytes))
+    assert encrypted_book.sheetnames == original_book.sheetnames
+    assert TOKEN.fullmatch(str(encrypted_book["Students"]["A2"].value))
+    body = decrypt(client, protected, key, name="sample.encrypted.xlsx").json()
     assert body["format"] == "xlsx"
-    assert body["filename"] == "sample.xlsx"
-    workbook = load_workbook(io.BytesIO(client.get(body["download"]["url"]).content))
-    assert workbook.sheetnames == ["Students"]
-    assert workbook["Students"]["A2"].value == "USER_001"
+    assert body["filename"] == "sample.decrypted.xlsx"
+    restored = load_workbook(io.BytesIO(client.get(body["download"]["url"]).content))
+    for name in original_book.sheetnames:
+        expected = list(original_book[name].iter_rows(values_only=True))
+        assert list(restored[name].iter_rows(values_only=True)) == expected
+
+
+def test_xlsx_with_classical_and_rsa_ciphers_restores_types(
+    client: TestClient, sample_xlsx_bytes: bytes
+) -> None:
+    sheet = load_workbook(io.BytesIO(sample_xlsx_bytes))["Students"]
+    columns = next(sheet.iter_rows(max_row=1, values_only=True))
+    methods = ["monoalphabetic", "vigenere", "saes", "rsa"]
+    policy = [
+        {"column": str(column), "method": methods[index % len(methods)]}
+        for index, column in enumerate(columns)
+    ]
+    job = process(client, sample_xlsx_bytes, "sample.xlsx", sheet="Students", policy=policy)
+    protected, key, _ = fetch(client, job)
+    body = decrypt(client, protected, key, name="sample.encrypted.xlsx").json()
+    restored = load_workbook(io.BytesIO(client.get(body["download"]["url"]).content))
+    original = load_workbook(io.BytesIO(sample_xlsx_bytes))
+    expected = list(original["Students"].iter_rows(values_only=True))
+    assert list(restored["Students"].iter_rows(values_only=True)) == expected
 
 
 def test_legacy_xls_is_written_back_as_xlsx(client: TestClient) -> None:
     data = (Path(__file__).resolve().parents[1] / "fixtures" / "sample.xls").read_bytes()
     job = process(client, data, "legacy.xls")
-    encrypted, key, _ = fetch(client, job)
-    body = decrypt(client, encrypted, key).json()
+    assert job["format"] == "xlsx"
+    assert job["downloads"]["protected"]["filename"] == "legacy.encrypted.xlsx"
+    protected, key, _ = fetch(client, job)
+    body = decrypt(client, protected, key, name="legacy.encrypted.xlsx").json()
     assert body["format"] == "xlsx"
-    assert body["filename"] == "legacy.xlsx"
+    assert body["filename"] == "legacy.decrypted.xlsx"
 
 
-def test_formula_cells_are_neutralized(client: TestClient) -> None:
-    data = b"name,notes\nAli Khan,=1+1\nSara Ahmed,@SUM(A1)\nHira Noor,fine\n"
-    job = process(client, data, "formulas.csv")
-    encrypted, key, audit = fetch(client, job)
-    assert audit["controls"]["formula_cells_neutralized"] == 2
-    body = decrypt(client, encrypted, key).json()
-    restored = client.get(body["download"]["url"]).content.decode("utf-8-sig")
-    assert "'=1+1" in restored
-    assert "'@SUM(A1)" in restored
+@pytest.mark.parametrize(("name", "delimiter"), [("people.tsv", "\t"), ("people.txt", "|")])
+def test_text_files_keep_their_layout(client: TestClient, name: str, delimiter: str) -> None:
+    rows = [["name", "cnic", "team"], ["Ayesha Khan", "35202-1234567-1", "Blue"]]
+    rows.append(["Bilal Ahmed", "42101-7654321-3", "Green"])
+    data = "\n".join(delimiter.join(row) for row in rows).encode() + b"\n"
+    job = process(client, data, name)
+    protected, key, _ = fetch(client, job)
+    assert job["downloads"]["protected"]["filename"] == name.replace(".", ".encrypted.")
+    changed = rows_of(protected, delimiter)
+    assert changed[0] == rows[0]
+    assert [row[2] for row in changed[1:]] == ["Blue", "Green"]
+    assert all(TOKEN.fullmatch(row[1]) for row in changed[1:])
+    body = decrypt(client, protected, key, name=name.replace(".", ".encrypted.")).json()
+    restored = client.get(body["download"]["url"]).content
+    assert rows_of(restored, delimiter) == rows
+
+
+def test_formula_like_values_are_kept_or_restored_exactly(client: TestClient) -> None:
+    data = b"name,phone,notes\n=HYPERLINK(1),+92 301 1234567,=1+1\nSara Ahmed,+92 333 7654321,ok\n"
+    job = process(
+        client,
+        data,
+        "formulas.csv",
+        policy=[{"column": "phone", "method": "saes"}, {"column": "name", "method": "rsa"}],
+    )
+    protected, key, audit = fetch(client, job)
+    changed = rows_of(protected)
+    assert changed[1][0].startswith("PGR.")
+    assert changed[1][1].startswith("PGS.")
+    assert changed[1][2] == "=1+1"
+    assert audit["controls"]["formula_cells_neutralized"] == 0
+    body = decrypt(client, protected, key, name="formulas.encrypted.csv").json()
+    restored = rows_of(client.get(body["download"]["url"]).content)
+    assert restored == rows_of(data)
+
+
+def test_jobs_without_encrypted_columns_have_no_key(
+    client: TestClient, sample_csv_bytes: bytes
+) -> None:
+    policy = [{"column": column, "method": "none"} for column in SENSITIVE_COLUMNS]
+    job = process(client, sample_csv_bytes, policy=policy)
+    assert job["encrypted_columns"] == []
+    assert job["keys"] == []
+    assert job["key_saved"] is False
+    assert job["downloads"]["key"] is None
+    response = client.get(f"/api/v1/jobs/{job['job_id']}/key")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "no_key"
 
 
 # --- Failure handling ---
-def failure_cases(encrypted: bytes, key: bytes) -> dict[str, tuple[bytes, bytes]]:
-    flipped = bytearray(encrypted)
-    flipped[len(flipped) // 2] ^= 0x01
+def failure_cases(protected: bytes, key: bytes) -> dict[str, tuple[bytes, bytes]]:
+    text = protected.decode("utf-8-sig")
+    token = rows_of(protected)[1][1]
+    tampered = token[:-12] + ("A" if token[-12] != "A" else "B") + token[-11:]
     return {
-        "wrong key": (encrypted, Fernet.generate_key() + b"\n"),
-        "tampered": (bytes(flipped), key),
-        "truncated": (encrypted[: len(encrypted) // 2], key),
-        "wrong magic": (b"PGUARD9\n" + encrypted[8:], key),
-        "empty file": (b"", key),
-        "text file": (b"just some text", key),
-        "short key": (encrypted, b"abc"),
-        "key with junk": (encrypted, b"!" * 44),
-        "key of wrong shape": (encrypted, b"a" * 200),
+        "wrong key": (protected, Fernet.generate_key() + b"\n"),
+        "tampered cell": (text.replace(token, tampered).encode(), key),
+        "short key": (protected, b"abc"),
+        "key with junk": (protected, b"!" * 44),
+        "key of wrong shape": (protected, b"a" * 200),
     }
 
 
 def test_every_failure_looks_identical(client: TestClient, sample_csv_bytes: bytes) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, _ = fetch(client, job)
+    protected, key, _ = fetch(client, job)
     outcomes = set()
-    for payload, supplied_key in failure_cases(encrypted, key).values():
+    for payload, supplied_key in failure_cases(protected, key).values():
         response = decrypt(client, payload, supplied_key)
         assert response.status_code == 400
         error = response.json()["error"]
@@ -266,29 +430,42 @@ def test_every_failure_looks_identical(client: TestClient, sample_csv_bytes: byt
     assert outcomes == {(GENERIC_FAILURE["code"], GENERIC_FAILURE["message"])}
 
 
+def test_files_without_encrypted_cells_are_reported(
+    client: TestClient, sample_csv_bytes: bytes
+) -> None:
+    response = decrypt(client, sample_csv_bytes, Fernet.generate_key(), name="sample.csv")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "nothing_to_decrypt"
+    empty = decrypt(client, b"", Fernet.generate_key(), name="empty.csv")
+    assert empty.status_code == 422
+    old = decrypt(client, b"PGUARD1\ngAAAA", Fernet.generate_key(), name="old.pguard")
+    assert old.status_code == 415
+
+
 def test_failures_do_not_echo_input_or_keys(client: TestClient, sample_csv_bytes: bytes) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, _ = fetch(client, job)
+    protected, key, _ = fetch(client, job)
     wrong = Fernet.generate_key()
-    response = decrypt(client, encrypted, wrong + b"\n")
+    response = decrypt(client, protected, wrong + b"\n")
     assert wrong.decode() not in response.text
-    assert key.strip().decode() not in response.text
+    for secret in key_secrets(key):
+        assert secret not in response.text
     assert set(response.json()["error"]) == {"code", "message", "request_id"}
 
 
 def test_decrypt_requires_a_key(client: TestClient, sample_csv_bytes: bytes) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, _, _ = fetch(client, job)
-    response = client.post("/api/v1/decrypt", files={"file": ("a.pguard", encrypted)})
+    protected, _, _ = fetch(client, job)
+    response = client.post("/api/v1/decrypt", files={"file": ("sample.encrypted.csv", protected)})
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
 
 
-def test_oversized_pguard_is_rejected(make_client: ClientFactory, sample_csv_bytes: bytes) -> None:
-    client = make_client(max_upload_mb=1)
+def test_oversized_decrypt_upload_is_rejected(make_client: ClientFactory) -> None:
+    client = make_client(max_decrypt_mb=1)
     response = client.post(
         "/api/v1/decrypt",
-        files={"file": ("big.pguard", b"x" * (1024 * 1024 + 10))},
+        files={"file": ("big.csv", b"x" * (1024 * 1024 + 10))},
         data={"key": "a" * 43 + "="},
     )
     assert response.status_code == 413
@@ -299,11 +476,11 @@ def test_nothing_sensitive_reaches_logs_or_audit(
     client: TestClient, sample_csv_bytes: bytes, log_records: list[str]
 ) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, audit = fetch(client, job)
-    decrypt(client, encrypted, key)
-    decrypt(client, encrypted, Fernet.generate_key())
+    protected, key, audit = fetch(client, job)
+    decrypt(client, protected, key)
+    decrypt(client, protected, Fernet.generate_key())
     client.get("/api/v1/jobs/" + "0" * 32 + "/key")
-    sensitive = cell_values(sample_csv_bytes) | {key.strip().decode()}
+    sensitive = cell_values(sample_csv_bytes) | set(key_secrets(key))
     audit_text = json.dumps(audit)
     joined = "\n".join(log_records)
     assert log_records
@@ -319,9 +496,9 @@ def test_key_never_appears_in_any_json_response(
     file_id = upload(client, sample_csv_bytes)
     response = client.post(f"/api/v1/files/{file_id}/process-encrypt", json={})
     job = response.json()
-    key = client.get(job["downloads"]["key"]["url"]).content.strip().decode()
-    assert key not in response.text
-    assert key not in client.get(f"/api/v1/jobs/{job['job_id']}").text
+    for secret in key_secrets(client.get(job["downloads"]["key"]["url"]).content):
+        assert secret not in response.text
+        assert secret not in client.get(f"/api/v1/jobs/{job['job_id']}").text
 
 
 # --- Jobs, expiry and purge ---
@@ -330,44 +507,40 @@ def test_job_status(client: TestClient, sample_csv_bytes: bytes) -> None:
     body = client.get(f"/api/v1/jobs/{job['job_id']}").json()
     assert body["kind"] == "encrypt"
     assert body["risk_before"]["level"] in {"high", "critical"}
-    assert body["risk_after"]["level"] in {"low", "medium"}
-    assert body["output_name"] == "sample.pguard"
+    assert body["risk_after"]["level"] == "low"
+    assert body["output_name"] == "sample.encrypted.csv"
+    assert body["key_ids"] == [key["key_id"] for key in job["keys"]]
+    assert "key_expires_at" not in body
 
 
 def test_unknown_jobs_are_404(client: TestClient) -> None:
-    for path in ["", "/encrypted", "/key", "/audit", "/decrypted"]:
+    for path in ["", "/protected", "/key", "/audit", "/decrypted"]:
         response = client.get(f"/api/v1/jobs/{'0' * 32}{path}")
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "job_not_found"
 
 
-def test_key_expires_before_the_file(
+def test_key_link_lives_as_long_as_the_files(
     client: TestClient, sample_csv_bytes: bytes, clock: FakeClock
 ) -> None:
     job = process(client, sample_csv_bytes)
     base = f"/api/v1/jobs/{job['job_id']}"
-    clock.advance(minutes=61)
-    expired_key = client.get(f"{base}/key")
-    assert expired_key.status_code == 410
-    assert expired_key.json()["error"]["code"] == "expired"
-    assert client.get(f"{base}/encrypted").status_code == 200
-    clock.advance(minutes=60)
-    assert client.get(f"{base}/encrypted").status_code == 410
+    clock.advance(minutes=119)
+    assert client.get(f"{base}/key").status_code == 200
+    assert client.get(f"{base}/key").status_code == 200
+    clock.advance(minutes=2)
+    assert client.get(f"{base}/key").status_code == 410
+    assert client.get(f"{base}/protected").status_code == 410
     assert client.get(base).status_code == 410
 
 
-def test_sweep_removes_expired_material(
+def test_sweep_removes_expired_files_but_keeps_saved_keys(
     client: TestClient, settings: Settings, sample_csv_bytes: bytes, clock: FakeClock
 ) -> None:
     job = process(client, sample_csv_bytes)
     upload(client, sample_csv_bytes)
     container: Container = client.app.state.container  # type: ignore[attr-defined]
-    clock.advance(minutes=61)
-    report = container.cleanup.sweep()
-    assert report.expired_keys == 1
-    assert list((settings.storage_dir / "keys").iterdir()) == []
-    assert list((settings.storage_dir / "outputs").iterdir()) != []
-    clock.advance(minutes=60)
+    clock.advance(minutes=121)
     report = container.cleanup.sweep()
     assert report.expired_jobs == 1
     assert report.expired_uploads == 1
@@ -378,39 +551,27 @@ def test_sweep_removes_expired_material(
     assert client.get(f"/api/v1/jobs/{job['job_id']}").status_code == 404
     assert list((settings.storage_dir / "jobs").iterdir()) == []
     assert list((settings.storage_dir / "uploads").iterdir()) == []
+    assert [entry.entry_id for entry in container.history._history.list_entries()] == [
+        job["job_id"]
+    ]
 
 
-def test_purge_removes_everything(
+def test_purge_removes_files_but_keeps_the_saved_key(
     client: TestClient, settings: Settings, sample_csv_bytes: bytes
 ) -> None:
     job = process(client, sample_csv_bytes)
     assert client.delete(f"/api/v1/jobs/{job['job_id']}").status_code == 204
     assert client.get(f"/api/v1/jobs/{job['job_id']}").status_code == 404
-    for folder in ("keys", "outputs", "jobs"):
+    for folder in ("outputs", "jobs"):
         assert list((settings.storage_dir / folder).iterdir()) == []
     assert client.delete(f"/api/v1/jobs/{job['job_id']}").status_code == 404
-
-
-def test_key_can_be_deleted_after_first_download(
-    make_client: ClientFactory, sample_csv_bytes: bytes
-) -> None:
-    client = make_client(key_delete_after_download=True)
-    job = process(client, sample_csv_bytes)
-    url = f"/api/v1/jobs/{job['job_id']}/key"
-    assert client.get(url).status_code == 200
-    assert client.get(url).status_code == 410
-
-
-def test_key_stays_available_by_default(client: TestClient, sample_csv_bytes: bytes) -> None:
-    job = process(client, sample_csv_bytes)
-    url = f"/api/v1/jobs/{job['job_id']}/key"
-    assert client.get(url).status_code == 200
-    assert client.get(url).status_code == 200
+    container: Container = client.app.state.container  # type: ignore[attr-defined]
+    assert container.history._history.get(job["job_id"]) is not None
 
 
 def test_decrypt_job_is_not_an_encrypt_job(client: TestClient, sample_csv_bytes: bytes) -> None:
     job = process(client, sample_csv_bytes)
-    encrypted, key, _ = fetch(client, job)
-    decrypted = decrypt(client, encrypted, key).json()
+    protected, key, _ = fetch(client, job)
+    decrypted = decrypt(client, protected, key).json()
     assert client.get(f"/api/v1/jobs/{decrypted['job_id']}/key").status_code == 404
     assert client.get(f"/api/v1/jobs/{job['job_id']}/decrypted").status_code == 404

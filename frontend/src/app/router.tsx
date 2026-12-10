@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/feedback/Skeleton';
 const HomePage = lazy(() => import('@/pages/HomePage'));
 const ProtectPage = lazy(() => import('@/pages/ProtectPage'));
 const DecryptPage = lazy(() => import('@/pages/DecryptPage'));
+const HistoryPage = lazy(() => import('@/pages/HistoryPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const KitPage = import.meta.env.DEV ? lazy(() => import('@/pages/KitPage')) : null;
 
@@ -25,6 +26,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/protect" element={<ProtectPage />} />
         <Route path="/decrypt" element={<DecryptPage />} />
+        <Route path="/history" element={<HistoryPage />} />
         {KitPage && <Route path="/__kit" element={<KitPage />} />}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

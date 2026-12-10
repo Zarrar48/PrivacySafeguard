@@ -18,8 +18,9 @@ export type Category =
   'critical_identifier' | 'direct_identifier' | 'quasi_identifier' | 'sensitive_attribute';
 
 export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
-export type ProtectionMethod = 'none' | 'mask' | 'redact' | 'pseudonymize' | 'hash' | 'generalize';
-export type FileFormat = 'csv' | 'xlsx' | 'xls';
+export type CipherMethod = 'fernet' | 'rsa' | 'saes' | 'vigenere' | 'monoalphabetic';
+export type ProtectionMethod = 'none' | CipherMethod;
+export type FileFormat = 'csv' | 'tsv' | 'txt' | 'xlsx' | 'xls';
 export type JobKind = 'encrypt' | 'decrypt';
 export type JobStatus = 'completed' | 'expired';
 
@@ -90,17 +91,17 @@ export interface Risk {
 export interface PolicyItem {
   column: string;
   method: ProtectionMethod;
-  params: Record<string, string>;
 }
 
 export interface AppliedPolicy {
   column: string;
   entity_type: EntityType | null;
-  requested_method: ProtectionMethod;
-  applied_method: ProtectionMethod;
-  params: Record<string, string>;
-  fallback: boolean;
-  salted: boolean | null;
+  method: ProtectionMethod;
+}
+
+export interface KeyInfo {
+  algorithm: CipherMethod;
+  key_id: string;
 }
 
 export interface Override {
@@ -126,7 +127,6 @@ export interface ProtectRequest {
   sheet?: string | null;
   overrides: Override[];
   policy: PolicyItem[];
-  options: { salted_hash: boolean; redaction_text: string };
 }
 
 export interface DownloadLink {
@@ -139,12 +139,15 @@ export interface ProcessEncryptResponse {
   job_id: string;
   status: JobStatus;
   rows_processed: number;
+  format: FileFormat;
   risk_before: Risk;
   risk_after: Risk;
   policy_applied: AppliedPolicy[];
   protected_preview: TablePreview;
-  downloads: { encrypted: DownloadLink; key: DownloadLink; audit: DownloadLink };
-  key_expires_at: string;
+  encrypted_columns: string[];
+  keys: KeyInfo[];
+  key_saved: boolean;
+  downloads: { protected: DownloadLink; key: DownloadLink | null; audit: DownloadLink };
   file_expires_at: string;
 }
 
@@ -154,9 +157,54 @@ export interface DecryptResponse {
   format: FileFormat;
   row_count: number;
   columns: string[];
+  decrypted_columns: string[];
+  decrypted_cells: number;
   preview: TablePreview;
   expires_at: string;
   download: DownloadLink;
+}
+
+export interface RiskSummary {
+  score: number;
+  level: RiskLevel;
+}
+
+export interface VaultStatus {
+  configured: boolean;
+  passkeys: number;
+  password: boolean;
+  unlocked: boolean;
+  expires_at: string | null;
+}
+
+export interface Ceremony {
+  challenge_id: string;
+  options: Record<string, unknown>;
+}
+
+export interface UnlockGrant {
+  token: string;
+  expires_at: string;
+}
+
+export interface HistoryEntry {
+  entry_id: string;
+  created_at: string;
+  source_name: string;
+  output_name: string;
+  format: FileFormat;
+  rows: number;
+  columns: number;
+  keys: KeyInfo[];
+  encrypted_columns: string[];
+  treatments: { column: string; method: ProtectionMethod }[];
+  risk_before: RiskSummary;
+  risk_after: RiskSummary;
+  key_url: string;
+}
+
+export interface HistoryResponse {
+  entries: HistoryEntry[];
 }
 
 export interface HealthResponse {
@@ -184,24 +232,21 @@ export interface AuditReportData {
     occurrences: number;
     masked_sample: string;
   }[];
-  risk: {
-    before: { score: number; level: RiskLevel };
-    after: { score: number; level: RiskLevel };
-  };
+  risk: { before: RiskSummary; after: RiskSummary };
   policy: {
     column: string;
     entity_type: EntityType | null;
     method: ProtectionMethod;
-    requested_method: ProtectionMethod;
-    fell_back_to_redact: boolean;
-    params: Record<string, string>;
-    salted: boolean | null;
   }[];
   encryption: {
-    algorithm: string;
-    compression: string;
-    payload_sha256: string;
-    key_expires_at: string;
+    keys: { algorithm: CipherMethod; description: string; key_id: string }[];
+    encrypted_columns: string[];
+    key_saved_to_history: boolean;
+  };
+  output: {
+    filename: string;
+    format: FileFormat;
+    sha256: string;
     file_expires_at: string;
   };
   controls: { formula_cells_neutralized: number };

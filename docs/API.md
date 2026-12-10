@@ -10,14 +10,20 @@ Every error has the same shape:
 
 | Code | Status | Meaning |
 |---|---|---|
-| `unsupported_file_type` | 415 | Only `.csv`, `.xlsx` and `.xls` are accepted |
-| `file_too_large` | 413 | Over `PG_MAX_UPLOAD_MB` |
+| `unsupported_file_type` | 415 | Only `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xls` are accepted |
+| `file_too_large` | 413 | Over `PG_MAX_UPLOAD_MB`, or `PG_MAX_DECRYPT_MB` for decrypt |
 | `invalid_file` | 422 | Unreadable, empty, too many rows or columns, unknown sheet |
 | `validation_error` | 422 | The request body or parameters are invalid |
 | `file_not_found`, `job_not_found` | 404 | Unknown, or malformed id |
-| `expired` | 410 | The upload, file or key has expired and was removed |
+| `expired` | 410 | The upload or job files have expired and were removed |
 | `decryption_failed` | 400 | Always the same message, whatever the cause |
-| `rate_limited` | 429 | Over `PG_RATE_LIMIT_PER_MINUTE` for upload or decrypt |
+| `nothing_to_decrypt` | 422 | The file holds no PrivacyGuard tokens |
+| `no_key` | 404 | The job encrypted no column, so it has no key |
+| `vault_locked` | 401 | The key history needs an unlocked session |
+| `unlock_failed` | 401 | The device check or the password did not pass |
+| `unlock_not_set_up` | 409 | No device lock or password is set up yet |
+| `history_entry_not_found`, `saved_key_not_found` | 404 | No saved key for that entry or file |
+| `rate_limited` | 429 | Over `PG_RATE_LIMIT_PER_MINUTE` for upload, decrypt, unlock or history, or too many wrong passwords |
 | `internal_error` | 500 | Generic message, no details |
 
 Messages are fixed strings. They never contain file content, paths, keys or stack traces. Every response carries `X-Request-ID`.
@@ -84,11 +90,21 @@ Returns the first 10 protected rows and the projected risk, without storing anyt
 ```bash
 curl -X POST http://localhost:8000/api/v1/files/FILE_ID/protect-preview \
   -H "Content-Type: application/json" \
-  -d '{"policy": [{"column": "age", "method": "generalize", "params": {"band_size": "10"}}],
-       "options": {"salted_hash": true, "redaction_text": "REDACTED"}}'
+  -d '{"policy": [{"column": "cnic", "method": "rsa"}, {"column": "name", "method": "vigenere"}]}'
 ```
 
-Methods: `none`, `mask`, `redact`, `pseudonymize`, `hash`, `generalize`. Parameters: `band_size` (generalize age or salary) and `text` (redact). Columns left out of `policy` get the suggested method, so a partial policy never leaves a detected column untouched by accident. Send `"method": "none"` to keep a column. Generalizing a type that has no rule falls back to redact and says so in `policy_applied`.
+Methods, all reversible with their key:
+
+| Method | Cipher | Token prefix |
+|---|---|---|
+| `none` | Keep the column as it is | none |
+| `fernet` | Fernet: AES-128-CBC with HMAC-SHA256 and a random IV per cell (the default) | `PG1` |
+| `rsa` | Hybrid: a random AES-256-GCM key per batch, wrapped with RSA-2048 OAEP (SHA-256) and carried in every cell as `2.<wrapped key>.<nonce and ciphertext>` | `PGR` |
+| `saes` | Simplified AES: 16-bit blocks, 16-bit key, two rounds, CBC with a random 16-bit IV | `PGS` |
+| `vigenere` | Vigenère over the 62 letters and digits, 16-character key | `PGV` |
+| `monoalphabetic` | Substitution of the 62 letters and digits by a random permutation | `PGM` |
+
+`saes`, `vigenere` and `monoalphabetic` are teaching ciphers: they open again with their key but do not protect real data. The preview uses throwaway keys. Columns left out of `policy` get the suggested method, so a partial policy never leaves a detected column untouched by accident. Send `"method": "none"` to keep a column. The request accepts only the names above: the removed one-way methods (`mask`, `redact`, `pseudonymize`, `hash`, `generalize`) and `params` answer `422`. History entries and jobs saved under the older name `encrypt` are read as `fernet`.
 
 ## Process and encrypt
 
@@ -97,65 +113,108 @@ curl -X POST http://localhost:8000/api/v1/files/FILE_ID/process-encrypt \
   -H "Content-Type: application/json" -d '{}'
 ```
 
-An empty body applies the suggested policy. The upload is deleted once the job succeeds. Response:
+An empty body applies the suggested policy, which encrypts every detected column except department and gender. The upload is deleted once the job succeeds. Response:
 
 ```json
 {
   "job_id": "…",
   "status": "completed",
   "rows_processed": 3,
+  "format": "csv",
   "risk_before": { "score": 95, "level": "critical", "columns": [], "drivers": [] },
-  "risk_after": { "score": 27, "level": "medium", "columns": [], "drivers": [] },
+  "risk_after": { "score": 15, "level": "low", "columns": [], "drivers": [] },
   "policy_applied": [],
   "protected_preview": { "columns": [], "rows": [] },
+  "encrypted_columns": ["name", "cnic", "phone", "email", "age", "city", "salary"],
+  "keys": [{ "algorithm": "fernet", "key_id": "0123456789ab" }],
+  "key_saved": true,
   "downloads": {
-    "encrypted": { "url": "/api/v1/jobs/…/encrypted", "filename": "sample.pguard", "size_bytes": 640 },
-    "key": { "url": "/api/v1/jobs/…/key", "filename": "sample.key", "size_bytes": 45 },
+    "protected": { "url": "/api/v1/jobs/…/protected", "filename": "sample.encrypted.csv", "size_bytes": 1900 },
+    "key": { "url": "/api/v1/jobs/…/key", "filename": "sample.key", "size_bytes": 202 },
     "audit": { "url": "/api/v1/jobs/…/audit", "filename": "sample.audit.json", "size_bytes": 4700 }
   },
-  "key_expires_at": "2026-11-01T10:00:00+00:00",
   "file_expires_at": "2026-11-01T11:00:00+00:00"
+}
+```
+
+The protected file has the upload's format (`.xls` becomes `.xlsx`). Each non-empty cell of an encrypted column is `<prefix>.<key_id>.<payload>`, for example `PG1.cbeba67fb866.gAAAAAB…` or `PGV.0abb4372cad5.Pq7hNr SMBL`; every other column is unchanged. Each cipher used in the job gets one random key, listed in `keys` in the order fernet, rsa, saes, vigenere, monoalphabetic. When no column is encrypted, `keys` is empty, `key_saved` is `false` and `downloads.key` is `null`.
+
+The `.key` file is JSON and holds every key of the job:
+
+```json
+{
+  "format": "privacyguard-keys",
+  "version": 1,
+  "keys": [
+    { "algorithm": "fernet", "key_id": "cbeba67fb866", "key": "8sPv…U-s=" },
+    { "algorithm": "rsa", "key_id": "6a1f0c9e2b47", "key": "-----BEGIN PRIVATE KEY-----\n…" },
+    { "algorithm": "saes", "key_id": "e04abc9e884d", "key": "3e7d" },
+    { "algorithm": "vigenere", "key_id": "0abb4372cad5", "key": "P2dzqRIpliUs3avX" },
+    { "algorithm": "monoalphabetic", "key_id": "0c0504fc4bc6", "key": "Nx32hb9g…FlV" }
+  ]
 }
 ```
 
 ## Jobs
 
 ```bash
-curl http://localhost:8000/api/v1/jobs/JOB_ID                 # status, risk and expiry
-curl -OJ http://localhost:8000/api/v1/jobs/JOB_ID/encrypted   # .pguard
-curl -OJ http://localhost:8000/api/v1/jobs/JOB_ID/key         # .key
+curl http://localhost:8000/api/v1/jobs/JOB_ID                 # status, risk, key ids and expiry
+curl -OJ http://localhost:8000/api/v1/jobs/JOB_ID/protected   # same format as the upload
+curl -OJ http://localhost:8000/api/v1/jobs/JOB_ID/key         # .key JSON, while the files exist
 curl -OJ http://localhost:8000/api/v1/jobs/JOB_ID/audit       # audit JSON
-curl -X DELETE http://localhost:8000/api/v1/jobs/JOB_ID       # purge now
+curl -X DELETE http://localhost:8000/api/v1/jobs/JOB_ID       # purge the files; the saved key stays
 ```
 
-Downloads send `Content-Disposition: attachment`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. With `PG_KEY_DELETE_AFTER_DOWNLOAD=true` the key can be downloaded once.
+Downloads send `Content-Disposition: attachment`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
 ## Decrypt
 
 ```bash
-curl -F "file=@sample.pguard" -F "key_file=@sample.key" http://localhost:8000/api/v1/decrypt
-curl -F "file=@sample.pguard" -F "key=PASTED_KEY_TEXT" http://localhost:8000/api/v1/decrypt
+curl -F "file=@sample.encrypted.csv" -F "key_file=@sample.key" http://localhost:8000/api/v1/decrypt
+curl -F "file=@sample.encrypted.csv" -F "key=PASTED_KEY_TEXT" http://localhost:8000/api/v1/decrypt
+curl -F "file=@sample.encrypted.csv" -F "use_saved_key=true" \
+  -H "Authorization: Bearer UNLOCK_TOKEN" http://localhost:8000/api/v1/decrypt
 ```
 
-Response:
+The file can be `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xls`, up to `PG_MAX_DECRYPT_MB`. The key can be the whole `.key` file, or a single key on its own (a Fernet key, an RSA private key in PEM, four hex digits for S-AES, a 16-character Vigenère key or a 62-character substitution alphabet), up to 16 KiB. Each token names its key id and cipher, and a key only opens tokens of its own cipher. With `use_saved_key=true` the keys whose ids appear in the file's tokens are taken from the key history, which needs an unlocked session. Response:
 
 ```json
 {
   "job_id": "…",
-  "filename": "sample.csv",
+  "filename": "sample.decrypted.csv",
   "format": "csv",
   "row_count": 3,
-  "columns": ["name", "cnic"],
-  "preview": { "columns": ["name", "cnic"], "rows": [["USER_001", "35202-*******-*"]] },
+  "columns": ["name", "cnic", "department"],
+  "decrypted_columns": ["name", "cnic"],
+  "decrypted_cells": 6,
+  "preview": { "columns": ["name", "cnic", "department"], "rows": [["Ayesha Khan", "35202-1234567-1", "AI"]] },
   "expires_at": "2026-11-01T11:00:00+00:00",
-  "download": { "url": "/api/v1/jobs/…/decrypted", "filename": "sample.csv", "size_bytes": null }
+  "download": { "url": "/api/v1/jobs/…/decrypted", "filename": "sample.decrypted.csv", "size_bytes": null }
 }
 ```
 
-The dataset restored is the protected one, not the original. `GET /api/v1/jobs/{job_id}/decrypted` works once; a second request answers `410`.
+Encrypted cells get their original values back and every other cell is kept as it is. `GET /api/v1/jobs/{job_id}/decrypted` works once; a second request answers `410`.
 
-A `.xls` upload is written back as `.xlsx`, because the legacy format is read-only here.
+## Key history and unlock
+
+The key history needs an unlocked session. Unlocking returns `{ "token": "…", "expires_at": "…" }`; send the token as `Authorization: Bearer TOKEN`. Sessions last `PG_UNLOCK_MINUTES` and are kept in memory.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/vault` | `configured`, number of `passkeys`, whether a `password` is set, and whether this token is `unlocked` |
+| `POST /api/v1/vault/passkeys/options` | Start adding a device lock. Body `{"platform_only": true}` asks for this device's built-in lock |
+| `POST /api/v1/vault/passkeys` | Finish adding it with `challenge_id`, the browser's `credential` JSON and an optional `label` |
+| `POST /api/v1/vault/unlock/options` | Start a device unlock |
+| `POST /api/v1/vault/unlock` | Finish it with `challenge_id` and `credential` |
+| `POST /api/v1/vault/password` | Set or change the fallback password (8 to 128 characters) |
+| `POST /api/v1/vault/unlock/password` | Unlock with the password |
+| `POST /api/v1/vault/lock` | End the session now |
+| `GET /api/v1/history` | Every encryption: names, format, size, encrypted columns, cipher per column, `keys` (cipher and key id), risk and `key_url` |
+| `GET /api/v1/history/{entry_id}/key` | Download the saved `.key` file with every key of that encryption |
+| `DELETE /api/v1/history/{entry_id}` | Delete a saved key for good |
+
+The first device or password can be set up without a session. After that, adding a device or changing the password needs one. Device checks always require user verification (PIN, fingerprint, face or pattern) and only work on pages served from `localhost`.
 
 ## Audit report
 
-`schema_version: 1`. It holds the job id, creation time, app version, source file facts, detected columns with masked samples, risk before and after with the top drivers, the policy applied per column (including whether hashes were salted and whether a fallback happened), encryption metadata (algorithm, compression, SHA-256 of the `.pguard` file, expiry times) and the number of spreadsheet formula cells that were neutralized. It never holds a cell value, a key or a salt.
+`schema_version: 3`. It holds the job id, creation time, app version, source file facts, detected columns with masked samples, risk before and after with the top drivers, the cipher applied per column, the encryption facts (each key's cipher, a one-line description and its key id, the encrypted columns, and whether the keys were saved to the history), the output facts (file name, format, SHA-256 and expiry) and the number of generated cells that were neutralized against formulas. It never holds a cell value or a key.
