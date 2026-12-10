@@ -66,7 +66,7 @@ export function usePurge() {
   return useMutation<void, ApiError, string>({
     mutationFn: purgeJob,
     onSuccess: () => {
-      toast.success('The files and the key were deleted.');
+      toast.success('The files were deleted. The key stays in your key history.');
       startOver();
     },
     onError: (error) => {

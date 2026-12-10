@@ -1,13 +1,15 @@
-import { Download, FileCheck2, Lock, RotateCcw, Trash2 } from 'lucide-react';
+import { Download, FileCheck2, FileSpreadsheet, RotateCcw, Trash2 } from 'lucide-react';
 import { useState, type ElementType } from 'react';
 
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Chip } from '@/components/ui/Chip';
 import { Dialog } from '@/components/ui/Dialog';
 import { RiskMeter } from '@/components/ui/RiskMeter';
 import { Stamp } from '@/components/ui/Stamp';
+import { currentLock } from '@/features/vault';
 import { formatBytes, formatDateTime } from '@/lib/format';
-import { LEVEL_LABEL } from '@/lib/labels';
+import { FORMAT_LABEL, LEVEL_LABEL } from '@/lib/labels';
 import type { DownloadLink, ProcessEncryptResponse } from '@/types/api';
 
 import { useDownload, useKeyText, usePurge, useStartOver } from '../hooks/useJobs';
@@ -44,8 +46,11 @@ function FileCard({
           onClick={() => {
             mutate({ url: link.url, filename: link.filename });
           }}
+          className="max-w-full max-sm:w-full"
         >
-          Download {link.filename}
+          <span className="min-w-0 truncate leading-normal">
+            Download <span className="max-sm:sr-only">{link.filename}</span>
+          </span>
         </Button>
       </div>
     </Card>
@@ -56,7 +61,8 @@ export function DownloadCenter({ result }: { result: ProcessEncryptResponse }) {
   const startOver = useStartOver();
   const [confirming, setConfirming] = useState(false);
   const purge = usePurge();
-  const key = useKeyText(result.job_id, result.downloads.key.url, true);
+  const keyLink = result.downloads.key;
+  const key = useKeyText(result.job_id, keyLink?.url ?? '', keyLink !== null);
   const { risk_before: before, risk_after: after } = result;
 
   return (
@@ -79,20 +85,45 @@ export function DownloadCenter({ result }: { result: ProcessEncryptResponse }) {
         </div>
       </section>
 
-      <KeyVault
-        keyText={key.data}
-        loading={key.isPending}
-        errorMessage={key.error?.message}
-        expiresAt={result.key_expires_at}
-        filename={result.downloads.key.filename}
-      />
+      {keyLink && result.keys.length > 0 ? (
+        <KeyVault
+          keyText={key.data}
+          loading={key.isPending}
+          errorMessage={key.error?.message}
+          keys={result.keys}
+          saved={result.key_saved}
+          lockName={currentLock().name}
+          filename={keyLink.filename}
+        />
+      ) : (
+        <Card tone="sunken" className="flex flex-col gap-1 p-5">
+          <h3 className="text-base">No key for this file</h3>
+          <p className="max-w-prose text-sm text-muted">
+            No column was encrypted, so the file is the same as your upload and there is nothing to
+            decrypt.
+          </p>
+        </Card>
+      )}
 
-      <section aria-label="Files" className="grid gap-4 md:grid-cols-2">
+      {result.encrypted_columns.length > 0 && (
+        <section aria-label="Encrypted columns" className="flex flex-col gap-2">
+          <h3 className="text-base">Encrypted columns</h3>
+          <ul className="flex flex-wrap gap-2">
+            {result.encrypted_columns.map((column) => (
+              <li key={column}>
+                <Chip className="font-mono">{column}</Chip>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-label="Files" className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FileCard
-          icon={Lock}
-          title="Encrypted file"
-          link={result.downloads.encrypted}
-          note={`Available until ${formatDateTime(result.file_expires_at)}.`}
+          icon={FileSpreadsheet}
+          title={`Protected file (${FORMAT_LABEL[result.format]})`}
+          link={result.downloads.protected}
+          note={`Opens in any spreadsheet app. Available until ${formatDateTime(result.file_expires_at)}.`}
         />
         <FileCard
           icon={FileCheck2}
@@ -125,7 +156,7 @@ export function DownloadCenter({ result }: { result: ProcessEncryptResponse }) {
         open={confirming}
         onOpenChange={setConfirming}
         title="Purge these files now?"
-        description="The encrypted file, the audit report and the key are deleted from this computer. Anything you have not downloaded yet is gone."
+        description="The protected file and the audit report are deleted from this computer. The key stays in your key history. Anything you have not downloaded yet is gone."
         footer={
           <>
             <Button

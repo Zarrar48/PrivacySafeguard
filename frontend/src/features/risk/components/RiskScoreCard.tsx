@@ -57,7 +57,7 @@ export function RiskScoreCard({ title, risk, previous = null, className }: RiskS
             <button
               type="button"
               aria-label="How the score is calculated"
-              className="grid size-11 place-items-center rounded-md hover:bg-sunken"
+              className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-sunken"
             >
               <Info aria-hidden className="size-5" strokeWidth={1.75} />
             </button>

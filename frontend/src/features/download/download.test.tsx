@@ -19,10 +19,21 @@ beforeEach(() => {
 });
 
 describe('EncryptPanel', () => {
-  it('describes the three outputs and counts the columns that change', () => {
+  it('describes the outputs and names the ciphers in use', () => {
+    useWorkflow.getState().setPolicy('cnic', { method: 'rsa' });
     renderWithProviders(<EncryptPanel />);
-    expect(screen.getByText(/3 columns will be changed/)).toBeInTheDocument();
+    expect(screen.getByText(/3 columns will be encrypted with Fernet, RSA\./)).toBeInTheDocument();
+    expect(screen.getByText('Protected file')).toBeInTheDocument();
     expect(screen.getByText('Key (.key)')).toBeInTheDocument();
+    expect(screen.queryByText(/there is no key/)).not.toBeInTheDocument();
+  });
+
+  it('says when nothing will be encrypted', () => {
+    for (const column of ['name', 'cnic', 'age']) {
+      useWorkflow.getState().setPolicy(column, { method: 'none' });
+    }
+    renderWithProviders(<EncryptPanel />);
+    expect(screen.getByText(/the file stays as it is and there is no key/)).toBeInTheDocument();
   });
 
   it('encrypts and moves to the download step', async () => {
@@ -34,7 +45,9 @@ describe('EncryptPanel', () => {
     });
     expect(post).toHaveBeenCalledWith(
       `/api/v1/files/${'a'.repeat(32)}/process-encrypt`,
-      expect.objectContaining({ options: { salted_hash: true, redaction_text: 'REDACTED' } }),
+      expect.objectContaining({
+        policy: expect.arrayContaining([{ column: 'cnic', method: 'fernet' }]),
+      }),
     );
     expect(useWorkflow.getState().result?.job_id).toBe('b'.repeat(32));
   });
@@ -68,14 +81,20 @@ describe('EncryptPanel', () => {
 });
 
 describe('KeyVault', () => {
-  const future = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const props = {
+    keys: [
+      { algorithm: 'fernet' as const, key_id: '0123456789ab' },
+      { algorithm: 'saes' as const, key_id: 'ba9876543210' },
+    ],
+    saved: true,
+    lockName: 'Windows Hello',
+    filename: 'sample.key',
+  };
 
   it('keeps the key hidden until asked and copies it', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    renderWithProviders(
-      <KeyVault keyText={KEY} loading={false} expiresAt={future} filename="sample.key" />,
-    );
+    renderWithProviders(<KeyVault keyText={KEY} loading={false} {...props} />);
     expect(screen.queryByText(KEY)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show key' }));
     expect(screen.getByText(KEY)).toBeInTheDocument();
@@ -87,41 +106,40 @@ describe('KeyVault', () => {
   it('downloads the key from memory without another request', async () => {
     const save = vi.spyOn(download, 'saveBlob').mockImplementation(() => undefined);
     const get = vi.spyOn(api, 'get');
-    renderWithProviders(
-      <KeyVault keyText={KEY} loading={false} expiresAt={future} filename="sample.key" />,
-    );
+    renderWithProviders(<KeyVault keyText={KEY} loading={false} {...props} />);
     await userEvent.click(screen.getByRole('button', { name: 'Download sample.key' }));
     expect(save).toHaveBeenCalledWith(expect.any(Blob), 'sample.key');
     expect(get).not.toHaveBeenCalled();
   });
 
-  it('shows the countdown and marks an expired key', () => {
-    renderWithProviders(
-      <KeyVault
-        keyText={undefined}
-        loading={false}
-        expiresAt="2020-01-01T00:00:00Z"
-        filename="sample.key"
-      />,
-    );
-    expect(screen.getByText('This key has expired.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download sample.key' })).toBeDisabled();
+  it('lists every key, says they are saved for good and links to the history', () => {
+    renderWithProviders(<KeyVault keyText={KEY} loading={false} {...props} />);
+    expect(screen.getByText('Decryption keys (2)')).toBeInTheDocument();
+    const keys = screen.getByRole('list', { name: 'Keys in this file' });
+    expect(keys).toHaveTextContent('Fernet 0123456789ab');
+    expect(keys).toHaveTextContent('S-AES ba9876543210');
+    expect(screen.getByRole('link', { name: 'key history' })).toHaveAttribute('href', '/history');
+    expect(screen.getByText(/It never expires; unlock with Windows Hello/)).toBeInTheDocument();
+    expect(screen.queryByText(/expires in/i)).not.toBeInTheDocument();
   });
 
   it('shows a loading state and an error', () => {
     const { rerender } = renderWithProviders(
-      <KeyVault keyText={undefined} loading expiresAt={future} filename="k" />,
+      <KeyVault keyText={undefined} loading {...props} saved={false} />,
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'key history' })).not.toBeInTheDocument();
     rerender(
       <KeyVault
         keyText={undefined}
         loading={false}
         errorMessage="This item has expired and was removed."
-        expiresAt={future}
-        filename="k"
+        {...props}
+        saved={false}
       />,
     );
+    expect(screen.getByRole('alert')).toHaveTextContent('This item has expired');
+    expect(screen.getByRole('button', { name: 'Download sample.key' })).toBeDisabled();
   });
 });
 
@@ -129,9 +147,13 @@ describe('DownloadCenter', () => {
   it('reports the risk drop, fetches the key once and offers every file', async () => {
     const get = vi.spyOn(api, 'get').mockResolvedValue({ data: `${KEY}\n` });
     renderWithProviders(<DownloadCenter result={makeResult()} />);
-    expect(screen.getByText('Risk dropped from 95 (Critical) to 27 (Medium).')).toBeInTheDocument();
+    expect(screen.getByText('Risk dropped from 95 (Critical) to 15 (Low).')).toBeInTheDocument();
     expect(screen.getByText('PROTECTED')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download sample.pguard' })).toBeInTheDocument();
+    expect(screen.getByText('Protected file (CSV)')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Download sample.encrypted.csv' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Encrypted columns' })).toHaveTextContent('cnic');
     expect(screen.getByRole('button', { name: 'Download sample.audit.json' })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Download sample.key' })).toBeEnabled();
@@ -140,12 +162,26 @@ describe('DownloadCenter', () => {
     expect(get).toHaveBeenCalledWith('/api/v1/jobs/b/key', { responseType: 'text' });
   });
 
-  it('downloads the encrypted file through the API', async () => {
+  it('downloads the protected file through the API', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({ data: KEY });
     const fetchFile = vi.spyOn(download, 'downloadFromApi').mockResolvedValue(undefined);
     renderWithProviders(<DownloadCenter result={makeResult()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Download sample.pguard' }));
-    expect(fetchFile).toHaveBeenCalledWith('/api/v1/jobs/b/encrypted', 'sample.pguard');
+    await userEvent.click(screen.getByRole('button', { name: 'Download sample.encrypted.csv' }));
+    expect(fetchFile).toHaveBeenCalledWith('/api/v1/jobs/b/protected', 'sample.encrypted.csv');
+  });
+
+  it('explains when nothing was encrypted and asks for no key', () => {
+    const get = vi.spyOn(api, 'get');
+    const result = makeResult({
+      encrypted_columns: [],
+      keys: [],
+      key_saved: false,
+      downloads: { ...makeResult().downloads, key: null },
+    });
+    renderWithProviders(<DownloadCenter result={result} />);
+    expect(screen.getByText('No key for this file')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /\.key$/ })).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
   });
 
   it('purges after confirmation and starts over', async () => {

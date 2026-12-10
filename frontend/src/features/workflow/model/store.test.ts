@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { makeAnalysis, makeFile, makeResult } from '@/test/factories';
 
 import {
-  DEFAULT_OPTIONS,
   STEP_ORDER,
+  buildProtectRequest,
   overridesPayload,
   policyPayload,
   reachableSteps,
@@ -20,7 +20,7 @@ describe('workflow store', () => {
     const state = useWorkflow.getState();
     expect(state.step).toBe('upload');
     expect(state.file).toBeNull();
-    expect(state.options).toEqual(DEFAULT_OPTIONS);
+    expect(state.policy).toEqual({});
     expect(STEP_ORDER).toHaveLength(7);
   });
 
@@ -39,21 +39,21 @@ describe('workflow store', () => {
     const state = useWorkflow.getState();
     state.setFile(makeFile());
     state.setAnalysis(makeAnalysis());
-    expect(useWorkflow.getState().policy.cnic?.method).toBe('mask');
-    state.setPolicy('cnic', { method: 'redact', params: {} });
+    expect(useWorkflow.getState().policy.cnic?.method).toBe('fernet');
+    state.setPolicy('cnic', { method: 'saes' });
     state.setAnalysis(makeAnalysis());
-    expect(useWorkflow.getState().policy.cnic?.method).toBe('redact');
+    expect(useWorkflow.getState().policy.cnic?.method).toBe('saes');
   });
 
   it('falls back to the suggestion when the entity type of a column changes', () => {
     const state = useWorkflow.getState();
     state.setAnalysis(makeAnalysis());
-    state.setPolicy('age', { method: 'none', params: {} });
+    state.setPolicy('age', { method: 'none' });
     const changed = makeAnalysis();
     const [, , age] = changed.entities;
     if (age) age.entity_type = 'SALARY';
     state.setAnalysis(changed);
-    expect(useWorkflow.getState().policy.age?.method).toBe('generalize');
+    expect(useWorkflow.getState().policy.age?.method).toBe('fernet');
   });
 
   it('records and removes overrides', () => {
@@ -68,17 +68,18 @@ describe('workflow store', () => {
     expect(useWorkflow.getState().overrides).toEqual({ city: 'LOCATION' });
   });
 
-  it('updates options and replaces the policy', () => {
+  it('replaces the policy and builds the request without extra options', () => {
     const state = useWorkflow.getState();
-    state.setOptions({ saltedHash: false });
-    state.replacePolicy({ cnic: { method: 'hash', params: { x: '1' } } });
-    expect(useWorkflow.getState().options).toEqual({
-      saltedHash: false,
-      redactionText: 'REDACTED',
-    });
+    state.setFile(makeFile());
+    state.replacePolicy({ cnic: { method: 'monoalphabetic' } });
     expect(policyPayload(useWorkflow.getState().policy)).toEqual([
-      { column: 'cnic', method: 'hash', params: { x: '1' } },
+      { column: 'cnic', method: 'monoalphabetic' },
     ]);
+    expect(buildProtectRequest(useWorkflow.getState())).toEqual({
+      sheet: null,
+      overrides: [],
+      policy: [{ column: 'cnic', method: 'monoalphabetic' }],
+    });
   });
 
   it('jumps to the download step with a result and resets everything', () => {

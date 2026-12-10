@@ -41,7 +41,7 @@ function ColumnHeader({ profile, name }: { profile: ColumnProfile | undefined; n
           <dd className="font-semibold tabular">{formatCount(profile.unique)}</dd>
         </dl>
       </Popover>
-      <Chip className="w-fit px-2 py-0 text-[11px]">{profile.dtype}</Chip>
+      <Chip className="w-fit px-2 py-0">{profile.dtype}</Chip>
     </>
   );
 }

@@ -1,14 +1,15 @@
-import { Copy, Download, Eye, EyeOff, KeyRound, Timer } from 'lucide-react';
+import { Copy, Download, Eye, EyeOff, History, KeyRound } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Skeleton } from '@/components/feedback/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { CountdownRing } from '@/components/ui/CountdownRing';
+import { Chip } from '@/components/ui/Chip';
 import { useCopy } from '@/hooks/useCopy';
-import { useCountdown } from '@/hooks/useCountdown';
-import { formatClock } from '@/lib/format';
+import { METHOD_LABEL } from '@/lib/labels';
 import { toast } from '@/lib/toast';
+import type { KeyInfo } from '@/types/api';
 
 import { saveKey } from '../hooks/useJobs';
 
@@ -16,36 +17,40 @@ export interface KeyVaultProps {
   keyText: string | undefined;
   loading: boolean;
   errorMessage?: string;
-  expiresAt: string;
+  keys: KeyInfo[];
+  saved: boolean;
+  lockName: string;
   filename: string;
 }
 
-export function KeyVault({ keyText, loading, errorMessage, expiresAt, filename }: KeyVaultProps) {
+export function KeyVault({
+  keyText,
+  loading,
+  errorMessage,
+  keys,
+  saved,
+  lockName,
+  filename,
+}: KeyVaultProps) {
   const [revealed, setRevealed] = useState(false);
   const { copied, copy } = useCopy();
-  const countdown = useCountdown(expiresAt);
-  const clock = formatClock(countdown.remainingMs);
 
   return (
     <Card raised className="flex flex-col gap-4 p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h3 className="flex items-center gap-2 text-lg">
-            <KeyRound aria-hidden className="size-5" strokeWidth={1.75} />
-            Decryption key
-          </h3>
-          <p className="flex items-center gap-1.5 text-sm text-muted">
-            <Timer aria-hidden className="size-4" strokeWidth={1.75} />
-            {countdown.expired ? 'This key has expired.' : `Expires in ${clock}`}
-          </p>
-        </div>
-        <CountdownRing
-          ratio={countdown.ratio}
-          expired={countdown.expired}
-          label={countdown.expired ? 'Key expired' : `Key expires in ${clock}`}
-        >
-          {clock}
-        </CountdownRing>
+      <div className="flex flex-col gap-3">
+        <h3 className="flex items-center gap-2 text-lg">
+          <KeyRound aria-hidden className="size-5" strokeWidth={1.75} />
+          {keys.length > 1 ? `Decryption keys (${String(keys.length)})` : 'Decryption key'}
+        </h3>
+        <ul aria-label="Keys in this file" className="flex flex-wrap gap-2">
+          {keys.map((key) => (
+            <li key={key.key_id}>
+              <Chip>
+                {METHOD_LABEL[key.algorithm]} <span className="font-mono">{key.key_id}</span>
+              </Chip>
+            </li>
+          ))}
+        </ul>
       </div>
 
       {loading ? (
@@ -55,12 +60,12 @@ export function KeyVault({ keyText, loading, errorMessage, expiresAt, filename }
           {errorMessage}
         </p>
       ) : (
-        <p
+        <pre
           aria-label="Decryption key"
-          className="rule overflow-x-auto rounded-md border-ink bg-sunken px-4 py-3 font-mono text-base break-all"
+          className="rule max-h-72 overflow-auto rounded-md border-ink bg-sunken px-4 py-3 font-mono text-sm break-all whitespace-pre-wrap"
         >
           {revealed ? keyText : '•'.repeat(44)}
-        </p>
+        </pre>
       )}
 
       <div className="flex flex-wrap gap-3">
@@ -100,13 +105,26 @@ export function KeyVault({ keyText, loading, errorMessage, expiresAt, filename }
           onClick={() => {
             if (keyText) saveKey(keyText, filename);
           }}
+          className="max-w-full"
         >
-          Download {filename}
+          <span className="min-w-0 truncate leading-normal">Download {filename}</span>
         </Button>
       </div>
+      {saved && (
+        <p className="flex max-w-prose items-start gap-2 text-sm">
+          <History aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
+          <span>
+            Saved to your{' '}
+            <Link to="/history" className="font-semibold underline">
+              key history
+            </Link>
+            . It never expires; unlock with {lockName} to get it again.
+          </span>
+        </p>
+      )}
       <p className="max-w-prose text-sm text-muted">
-        Send the key through a different channel than the file, for example the file by email and
-        the key by message. Anyone who has both can read the protected data.
+        Send the key file through a different channel than the protected file, for example the file
+        by email and the key by message. Anyone who has both can read the encrypted columns.
       </p>
     </Card>
   );

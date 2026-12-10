@@ -9,7 +9,7 @@ import type { AuditReportData } from '@/types/api';
 import { AuditPanel, AuditReport } from './index';
 
 const REPORT: AuditReportData = {
-  schema_version: 1,
+  schema_version: 3,
   job_id: 'b'.repeat(32),
   created_at: '2026-11-01T09:00:00+00:00',
   app: { name: 'PrivacyGuard', version: '1.0.0' },
@@ -26,39 +26,30 @@ const REPORT: AuditReportData = {
   ],
   risk: { before: { score: 95, level: 'critical' }, after: { score: 27, level: 'medium' } },
   policy: [
-    {
-      column: 'cnic',
-      entity_type: 'PK_CNIC',
-      method: 'mask',
-      requested_method: 'mask',
-      fell_back_to_redact: false,
-      params: {},
-      salted: null,
-    },
-    {
-      column: 'email',
-      entity_type: 'EMAIL_ADDRESS',
-      method: 'hash',
-      requested_method: 'hash',
-      fell_back_to_redact: false,
-      params: {},
-      salted: false,
-    },
-    {
-      column: 'name',
-      entity_type: 'PERSON',
-      method: 'redact',
-      requested_method: 'generalize',
-      fell_back_to_redact: true,
-      params: {},
-      salted: null,
-    },
+    { column: 'cnic', entity_type: 'PK_CNIC', method: 'rsa' },
+    { column: 'email', entity_type: 'EMAIL_ADDRESS', method: 'monoalphabetic' },
+    { column: 'name', entity_type: 'PERSON', method: 'none' },
   ],
   encryption: {
-    algorithm: 'Fernet (AES-128-CBC + HMAC-SHA256)',
-    compression: 'zlib',
-    payload_sha256: 'f'.repeat(64),
-    key_expires_at: '2026-11-01T10:00:00+00:00',
+    keys: [
+      {
+        algorithm: 'rsa',
+        description: 'RSA-2048 with OAEP and SHA-256',
+        key_id: '0123456789ab',
+      },
+      {
+        algorithm: 'monoalphabetic',
+        description: 'Substitution over 62 letters and digits',
+        key_id: 'ba9876543210',
+      },
+    ],
+    encrypted_columns: ['cnic', 'email'],
+    key_saved_to_history: true,
+  },
+  output: {
+    filename: 'sample.encrypted.csv',
+    format: 'csv',
+    sha256: 'f'.repeat(64),
     file_expires_at: '2026-11-01T11:00:00+00:00',
   },
   controls: { formula_cells_neutralized: 2 },
@@ -71,16 +62,26 @@ describe('AuditReport', () => {
       'Risk before: 95 (Critical). Risk after: 27 (Medium).',
     );
     expect(screen.getByText('3****-*******-*')).toBeInTheDocument();
-    expect(screen.getByText('Fernet (AES-128-CBC + HMAC-SHA256)')).toBeInTheDocument();
+    expect(screen.getByText('RSA-2048 with OAEP and SHA-256')).toBeInTheDocument();
     expect(screen.getByText('f'.repeat(64))).toBeInTheDocument();
+    expect(screen.getByText('0123456789ab')).toBeInTheDocument();
+    expect(screen.getByText('ba9876543210')).toBeInTheDocument();
+    expect(screen.getByText('sample.encrypted.csv')).toBeInTheDocument();
     expect(screen.getByText(/2 cells that start with/)).toBeInTheDocument();
   });
 
-  it('flags unsalted hashes and generalize fallbacks in the policy table', () => {
+  it('names the cipher per column and flags teaching ciphers', () => {
     renderWithProviders(<AuditReport report={REPORT} />);
     const table = screen.getByRole('table', { name: 'Protection applied per column' });
-    expect(within(table).getByText('Unsalted')).toBeInTheDocument();
-    expect(within(table).getByText(/Generalize was not available/)).toBeInTheDocument();
+    expect(within(table).getByText('RSA')).toBeInTheDocument();
+    expect(within(table).getByText('Keep')).toBeInTheDocument();
+    expect(within(table).getAllByText('Teaching cipher')).toHaveLength(1);
+  });
+
+  it('says when nothing was encrypted', () => {
+    const encryption = { keys: [], encrypted_columns: [], key_saved_to_history: false };
+    renderWithProviders(<AuditReport report={{ ...REPORT, encryption }} />);
+    expect(screen.getByText('No key, nothing was encrypted.')).toBeInTheDocument();
   });
 
   it('says so when no formulas were neutralized or nothing was detected', () => {

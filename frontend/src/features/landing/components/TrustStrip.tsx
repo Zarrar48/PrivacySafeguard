@@ -10,7 +10,7 @@ const ITEMS = [
 export function TrustStrip() {
   return (
     <section aria-label="Why you can trust it" className="flex flex-col gap-4">
-      <ul className="rule grid gap-px overflow-hidden rounded-lg border-ink bg-ink sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="rule grid grid-cols-1 gap-px overflow-hidden rounded-lg border-ink bg-ink sm:grid-cols-2 lg:grid-cols-4">
         {ITEMS.map(({ icon: Icon, title, text }) => (
           <li key={title} className="flex items-start gap-3 bg-surface p-5">
             <Icon aria-hidden className="mt-0.5 size-6 shrink-0 text-brand" strokeWidth={1.75} />
@@ -21,7 +21,7 @@ export function TrustStrip() {
           </li>
         ))}
       </ul>
-      <p className="text-sm text-muted">Works with .csv, .xlsx and .xls files up to 10 MB.</p>
+      <p className="text-sm text-muted">Works with .csv, .xlsx and .xls files up to 200 MB.</p>
     </section>
   );
 }

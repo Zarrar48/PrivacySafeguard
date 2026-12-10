@@ -13,7 +13,7 @@ export function BackendStatus() {
         role="status"
         icon={<LoaderCircle aria-hidden className="size-3.5 animate-spin" strokeWidth={1.75} />}
       >
-        Checking backend
+        <span className="max-lg:sr-only">Checking backend</span>
       </Chip>
     );
   }
@@ -21,7 +21,7 @@ export function BackendStatus() {
     return (
       <span role="status" className="inline-flex items-center gap-1">
         <Chip tone="danger" icon={<WifiOff aria-hidden className="size-3.5" strokeWidth={1.75} />}>
-          Backend offline
+          <span className="max-lg:sr-only">Backend offline</span>
         </Chip>
         <button
           type="button"
@@ -43,7 +43,7 @@ export function BackendStatus() {
       tone="success"
       icon={<CircleCheck aria-hidden className="size-3.5" strokeWidth={1.75} />}
     >
-      Backend connected
+      <span className="max-lg:sr-only">Backend connected</span>
     </Chip>
   );
 }

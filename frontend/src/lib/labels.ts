@@ -1,4 +1,11 @@
-import type { Category, EntityType, ProtectionMethod, RiskLevel } from '@/types/api';
+import type {
+  Category,
+  CipherMethod,
+  EntityType,
+  FileFormat,
+  ProtectionMethod,
+  RiskLevel,
+} from '@/types/api';
 
 export const ENTITY_LABEL: Record<EntityType, string> = {
   PK_CNIC: 'CNIC',
@@ -43,20 +50,43 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 
 export const METHOD_LABEL: Record<ProtectionMethod, string> = {
   none: 'Keep',
-  mask: 'Mask',
-  redact: 'Redact',
-  pseudonymize: 'Pseudonymize',
-  hash: 'Hash',
-  generalize: 'Generalize',
+  fernet: 'Fernet',
+  rsa: 'RSA',
+  saes: 'S-AES',
+  vigenere: 'Vigenère',
+  monoalphabetic: 'Monoalphabetic',
 };
 
 export const METHOD_SUMMARY: Record<ProtectionMethod, string> = {
   none: 'Leave the values as they are.',
-  mask: 'Hide part of each value and keep its shape.',
-  redact: 'Replace every value with a fixed word.',
-  pseudonymize: 'Replace each value with a consistent ID such as USER_001.',
-  hash: 'Replace each value with a one-way SHA-256 digest.',
-  generalize: 'Turn exact values into ranges or regions.',
+  fernet:
+    'AES-128 in CBC mode with an HMAC-SHA256 check and a fresh random IV per cell. Any change is detected. Recommended.',
+  rsa: 'RSA-2048 with OAEP padding. The public key encrypts each value; only the private key in your key file opens it.',
+  saes: 'Simplified AES: 16-bit blocks, a 16-bit key and two rounds, chained in CBC mode with a random IV.',
+  vigenere:
+    'Polyalphabetic shift of every letter and digit by a 16-character key. Equal values look the same.',
+  monoalphabetic:
+    'Swaps every letter and digit for another, always the same way. Spaces and symbols stay put.',
+};
+
+export const CIPHER_METHODS: CipherMethod[] = [
+  'fernet',
+  'rsa',
+  'saes',
+  'vigenere',
+  'monoalphabetic',
+];
+
+export const TEACHING_CIPHERS: ReadonlySet<ProtectionMethod> = new Set<ProtectionMethod>([
+  'saes',
+  'vigenere',
+  'monoalphabetic',
+]);
+
+export const TEACHING_WARNING: Partial<Record<ProtectionMethod, string>> = {
+  saes: 'Teaching cipher: its 65,536 keys can all be tried in a moment.',
+  vigenere: 'Teaching cipher: repeated keys and kept spacing make it easy to break.',
+  monoalphabetic: 'Teaching cipher: letter frequencies give the key away.',
 };
 
 export const LEVEL_LABEL: Record<RiskLevel, string> = {
@@ -67,3 +97,11 @@ export const LEVEL_LABEL: Record<RiskLevel, string> = {
 };
 
 export const ENTITY_TYPES = Object.keys(ENTITY_LABEL) as EntityType[];
+
+export const FORMAT_LABEL: Record<FileFormat, string> = {
+  csv: 'CSV',
+  tsv: 'TSV',
+  txt: 'Text',
+  xlsx: 'Excel',
+  xls: 'Excel 97-2003',
+};

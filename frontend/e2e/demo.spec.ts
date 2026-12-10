@@ -1,7 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { readFileSync } from 'node:fs';
 
-import { SAMPLE_CSV, decryptWith, encryptAndDownload, reachProtect, uploadSample } from './helpers';
+import {
+  RESTORED,
+  SAMPLE_CSV,
+  TOKEN,
+  decryptWith,
+  encryptAndDownload,
+  reachProtect,
+  uploadSample,
+} from './helpers';
 
 const RAW_VALUES = ['35202-1234567-1', 'ahmad@example.com', 'Ahmad Ibrahim', '+92 301 1234567'];
 
@@ -25,8 +33,12 @@ test.describe('demo script', () => {
     expect(Number(await before.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(76);
 
     await page.getByRole('button', { name: 'Choose protection' }).click();
-    await expect(page.getByText('35202-*******-*')).toBeVisible();
-    await expect(page.getByRole('radio', { name: 'Recommended' })).toBeChecked();
+    await expect(page.getByText(TOKEN).first()).toBeVisible();
+    await expect(
+      page
+        .getByRole('radiogroup', { name: 'Cipher for every sensitive column' })
+        .getByRole('radio', { name: 'Fernet' }),
+    ).toBeChecked();
     const projected = page.getByRole('meter', { name: 'Privacy risk score' });
     await expect
       .poll(async () => Number(await projected.getAttribute('aria-valuenow')))
@@ -39,30 +51,67 @@ test.describe('demo script', () => {
     await expect(page.getByRole('heading', { name: 'Audit summary' })).toBeVisible();
     const audit = readFileSync(artifacts.audit, 'utf8');
     for (const value of RAW_VALUES) expect(audit).not.toContain(value);
-    expect(readFileSync(artifacts.encrypted).subarray(0, 8).toString()).toBe('PGUARD1\n');
+    const protectedText = readFileSync(artifacts.protected, 'utf8').replace(/^\uFEFF/, '');
+    const [header, firstRow] = protectedText.split(/\r?\n/);
+    expect(header).toBe(readFileSync(SAMPLE_CSV, 'utf8').split(/\r?\n/)[0]);
+    expect(firstRow?.split(',')[0]).toMatch(TOKEN);
+    expect(firstRow?.split(',')[6]).toBe('AI');
+    for (const value of RAW_VALUES) expect(protectedText).not.toContain(value);
 
-    await decryptWith(page, artifacts.encrypted, { file: artifacts.key });
-    await expect(page.getByText('Decrypted 3 rows and 8 columns.')).toBeVisible();
-    await expect(page.getByText(/not the original/)).toBeVisible();
+    await decryptWith(page, artifacts.protected, { file: artifacts.key });
+    await expect(page.getByText(RESTORED)).toBeVisible();
+    await expect(page.getByText(/back to their original values/)).toBeVisible();
     const restored = page.getByRole('table', { name: 'Decrypted preview' });
-    await expect(restored.getByRole('cell', { name: 'USER_001' })).toBeVisible();
-    for (const value of RAW_VALUES) await expect(page.getByText(value)).toHaveCount(0);
+    await expect(restored.getByRole('cell', { name: 'Ahmad Ibrahim' })).toBeVisible();
+    await expect(restored.getByRole('cell', { name: '35202-1234567-1' })).toBeVisible();
 
     const pending = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download sample.csv' }).click();
+    await page.getByRole('button', { name: 'Download sample.decrypted.csv' }).click();
     const download = await pending;
-    expect(download.suggestedFilename()).toBe('sample.csv');
+    expect(download.suggestedFilename()).toBe('sample.decrypted.csv');
     await expect(page.getByText(/removed from the server/)).toBeVisible();
 
-    await decryptWith(page, artifacts.encrypted, { text: artifacts.keyText });
-    await expect(page.getByText('Decrypted 3 rows and 8 columns.')).toBeVisible();
+    await decryptWith(page, artifacts.protected, { text: artifacts.keyText });
+    await expect(page.getByText(RESTORED)).toBeVisible();
+  });
+
+  test('every cipher opens again with the one key file', async ({ page }) => {
+    await reachProtect(page);
+    const choices = { name: 'Vigenère', cnic: 'RSA', phone: 'S-AES', email: 'Monoalphabetic' };
+    for (const [column, cipher] of Object.entries(choices)) {
+      await page
+        .getByRole('radiogroup', { name: `Cipher for ${column}` })
+        .getByRole('radio', { name: cipher })
+        .click();
+    }
+    await expect(page.getByText(/Teaching cipher/).first()).toBeVisible();
+    const artifacts = await encryptAndDownload(page);
+    const keys = page.getByRole('list', { name: 'Keys in this file' });
+    for (const cipher of ['Fernet', 'RSA', 'S-AES', 'Vigenère', 'Monoalphabetic']) {
+      await expect(keys).toContainText(cipher);
+    }
+    const keyFile = JSON.parse(artifacts.keyText) as { keys: { algorithm: string }[] };
+    expect(keyFile.keys.map((key) => key.algorithm)).toEqual([
+      'fernet',
+      'rsa',
+      'saes',
+      'vigenere',
+      'monoalphabetic',
+    ]);
+    const firstRow = readFileSync(artifacts.protected, 'utf8').split(/\r?\n/)[1] ?? '';
+    for (const value of RAW_VALUES) expect(firstRow).not.toContain(value);
+    await decryptWith(page, artifacts.protected, { file: artifacts.key });
+    await expect(page.getByText(RESTORED)).toBeVisible();
+    const restored = page.getByRole('table', { name: 'Decrypted preview' });
+    await expect(restored.getByRole('cell', { name: 'Ahmad Ibrahim' })).toBeVisible();
+    await expect(restored.getByRole('cell', { name: '35202-1234567-1' })).toBeVisible();
   });
 
   test('a wrong key fails safely with one generic message', async ({ page }) => {
     await reachProtect(page);
     const artifacts = await encryptAndDownload(page);
 
-    await decryptWith(page, artifacts.encrypted, { text: 'A'.repeat(43) + '=' });
+    await decryptWith(page, artifacts.protected, { text: 'A'.repeat(43) + '=' });
     const alert = page.getByRole('alert');
     await expect(alert).toContainText(
       'Decryption failed. Check the file and the key and try again.',
