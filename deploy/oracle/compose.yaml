@@ -1,0 +1,72 @@
+name: privacyguard-hosted
+
+services:
+  backend:
+    build: ../../backend
+    image: privacyguard-backend:1.0.0
+    command:
+      - python
+      - -m
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - "*"
+      - --no-server-header
+      - --no-access-log
+    environment:
+      PG_ENV: production
+      PG_HOSTED: "true"
+      PG_STORAGE_DIR: /data
+      PG_CORS_ORIGINS: ${PG_CORS_ORIGINS:?Set PG_CORS_ORIGINS in .env}
+      PG_MAX_UPLOAD_MB: ${PG_MAX_UPLOAD_MB:-200}
+      PG_MAX_DECRYPT_MB: ${PG_MAX_DECRYPT_MB:-1024}
+      PG_CRYPTO_WORKERS: ${PG_CRYPTO_WORKERS:-4}
+    volumes:
+      - storage:/data
+    networks:
+      - private
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      PG_API_DOMAIN: ${PG_API_DOMAIN:?Set PG_API_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - private
+      - edge
+    depends_on:
+      backend:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+networks:
+  private:
+    internal: true
+  edge: {}
+
+volumes:
+  storage: {}
+  caddy-data: {}
+  caddy-config: {}

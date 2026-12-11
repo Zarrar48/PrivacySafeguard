@@ -12,7 +12,7 @@ from app.domain.errors import DecryptionFailed, FileTooLarge
 
 router = APIRouter(tags=["decrypt"])
 
-MAX_KEY_BYTES = 16_384
+MAX_KEY_BYTES = 1_048_576
 
 
 async def read_key(key_file: UploadFile | None, key_text: str | None) -> bytes | None:

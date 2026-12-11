@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/apiClient';
+import { isHosted } from '@/lib/hosting';
 
 export type DevicePlatform = 'windows' | 'android' | 'ios' | 'mac' | 'chromeos' | 'linux' | 'other';
 
@@ -67,6 +68,9 @@ const CEREMONY_MESSAGE: Record<string, string> = {
 export function ceremonyError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   const name = error instanceof DOMException || error instanceof Error ? error.name : '';
-  const message = CEREMONY_MESSAGE[name] ?? 'The device check did not finish. Try again.';
+  const hostedSecurity = name === 'SecurityError' && isHosted();
+  const message = hostedSecurity
+    ? 'This browser blocked the device lock on this page. Use a password instead.'
+    : (CEREMONY_MESSAGE[name] ?? 'The device check did not finish. Try again.');
   return new ApiError('device_check_failed', message, 0, null);
 }

@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Fast encryption and decryption of files with millions of rows: ciphers work on whole columns, S-AES and Vigenère run vectorized with numpy, Fernet tokens are built in batches, RSA wraps one AES-256-GCM key per batch, large Fernet and RSA columns use local worker processes (`PG_CRYPTO_WORKERS`), the preview seals only the rows it shows, and CSV output is written column by column. Limits are now 2,000,000 rows, 200 MB uploads and 1 GB files to decrypt.
 - Docker Compose setup: the backend image and an nginx image that serves the built frontend and proxies the API, published only on `127.0.0.1:8080`.
 - README, issue templates and project documentation (architecture, API, risk model, security model, decisions, course mapping).
+- A hosted mode for a public link: `PG_HOSTED` makes the backend keep no lasting keys, a `VITE_HOSTED` build keeps each visitor's key history encrypted in their browser (password or WebAuthn PRF device lock), `frontend/vercel.json` deploys the site to Vercel, and `deploy/oracle` runs the API on a free Oracle Cloud VM with Caddy and automatic HTTPS. See `docs/DEPLOY.md`.
 
 ### Removed
 

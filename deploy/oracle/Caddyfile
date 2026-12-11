@@ -1,0 +1,19 @@
+{$PG_API_DOMAIN} {
+	@decrypt path /api/v1/decrypt
+	@other not path /api/v1/decrypt
+	request_body @decrypt {
+		max_size 1025MiB
+	}
+	request_body @other {
+		max_size 201MiB
+	}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000"
+		-Server
+	}
+
+	reverse_proxy backend:8000
+}

@@ -1,3 +1,4 @@
+export { browserVault, installBrowserVault } from './api/store';
 export { bearer } from './api/vault';
 export { LockPrompt } from './components/LockPrompt';
 export { UnlockGate } from './components/UnlockGate';
@@ -11,4 +12,6 @@ export {
   useVaultToken,
   VAULT_KEY,
 } from './hooks/useVault';
+export { BrowserVault, type Ceremonies } from './model/browserVault';
 export { currentLock } from './model/device';
+export { memoryRecords } from './model/records';

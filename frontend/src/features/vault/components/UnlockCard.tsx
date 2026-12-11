@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
+import { isHosted } from '@/lib/hosting';
 import type { VaultStatus } from '@/types/api';
 
 import { useAddDevice, useDeviceSupport, useDeviceUnlock } from '../hooks/useVault';
@@ -43,8 +44,10 @@ export function UnlockCard({
           <Heading className={compact ? 'text-base' : 'text-xl'}>{title}</Heading>
           <p className="max-w-prose text-sm text-muted">
             {status.configured
-              ? `Confirm it is you with ${lock.how} to use your saved keys.`
-              : `Saved keys open every file you encrypted, so PrivacyGuard asks for ${lock.how} first. Set it up once on this computer.`}
+              ? status.passkeys === 0
+                ? 'Enter your password to use your saved keys.'
+                : `Confirm it is you with ${lock.how} to use your saved keys.`
+              : `Saved keys open every file you encrypted, so PrivacyGuard asks for ${lock.how} first. Set it up once ${isHosted() ? 'in this browser' : 'on this computer'}.`}
           </p>
         </div>
       </div>

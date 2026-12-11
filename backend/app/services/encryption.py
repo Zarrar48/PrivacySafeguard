@@ -99,6 +99,7 @@ class ProcessEncryptService:
             protected_size=len(written.data),
             key_size=len(key_file_bytes(keys)) if keys else None,
             audit_size=len(audit),
+            key_saved=bool(keys) and not self._settings.hosted,
         )
 
     # --- Records ---
@@ -162,6 +163,7 @@ class ProcessEncryptService:
                 encrypted_columns=outcome.result.encrypted_columns,
                 file_expires_at=job.file_expires_at,
                 neutralized_cells=written.neutralized_cells,
+                key_saved=not self._settings.hosted,
             ),
         ).to_json()
 

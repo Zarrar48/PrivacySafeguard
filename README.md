@@ -95,6 +95,7 @@ The backend reads `PG_*` variables from the environment or `backend/.env`.
 | `PG_MAX_DECRYPT_MB` | `1024` | Largest file accepted for decryption (encrypted cells are longer) |
 | `PG_MAX_ROWS`, `PG_MAX_COLUMNS` | `2000000`, `200` | Dataset limits |
 | `PG_CRYPTO_WORKERS` | `4`, or fewer on a smaller CPU | Local worker processes for Fernet and RSA on large columns; `0` or `1` turns them off |
+| `PG_HOSTED` | `false` | Shared-server mode for a public deployment: no key history on the server (see [Deploy](docs/DEPLOY.md)) |
 | `PG_DETECTION_SAMPLE_SIZE` | `1000` | Values sampled per column for detection |
 | `PG_FILE_TTL_MINUTES` | `120` | Lifetime of uploads and outputs |
 | `PG_UNLOCK_MINUTES` | `10` | How long the key history stays unlocked |
@@ -125,6 +126,7 @@ The layer rules are enforced in CI by `import-linter` for the backend and `eslin
 - [Security model](docs/SECURITY_MODEL.md): what is protected, how, and what is not
 - [Course mapping](docs/COURSE_MAPPING.md): how the project maps to an Information Security course
 - [Decisions](docs/DECISIONS.md): every ambiguous choice, with alternatives and reasons
+- [Deploy](docs/DEPLOY.md): a public link with the site on Vercel and the API on a free Oracle Cloud VM
 
 ## Security
 

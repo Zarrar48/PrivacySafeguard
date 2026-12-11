@@ -190,7 +190,7 @@ def process_to_out(result: ProcessResult) -> ProcessEncryptOut:
         ),
         encrypted_columns=list(result.encrypted_columns),
         keys=keys_out(result.keys),
-        key_saved=key is not None,
+        key_saved=result.key_saved,
         downloads=ProcessDownloadsOut(
             protected=DownloadOut(
                 url=f"{base}/protected",

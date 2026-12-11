@@ -117,10 +117,10 @@ def build_container(
             ids=ids,
             settings=settings,
         ),
-        jobs=JobService(files, jobs, history, clock),
+        jobs=JobService(files, jobs, history, clock, keep_keys=not settings.hosted),
         vault=vault,
         history=history_service,
-        cleanup=CleanupService(files, jobs, clock),
+        cleanup=CleanupService(files, jobs, clock, history if settings.hosted else None),
         limiter=SlidingWindowLimiter(
             settings.rate_limit_per_minute, now=lambda: clock.now().timestamp()
         ),

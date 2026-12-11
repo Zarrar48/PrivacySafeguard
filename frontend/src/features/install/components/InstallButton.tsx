@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { isHosted } from '@/lib/hosting';
 import { toast } from '@/lib/toast';
 
 import { installGuide } from '../model/guide';
@@ -59,9 +60,9 @@ export function InstallButton() {
           </ol>
         </section>
         <p className="text-sm text-muted">
-          The installed app still uses PrivacyGuard running on this computer, so your files never
-          leave it. A phone can install PrivacyGuard only when it opens it from a server it can
-          reach over HTTPS.
+          {isHosted()
+            ? 'The installed app opens this site in its own window and uses the same PrivacyGuard server. Keys saved in this browser stay in it.'
+            : 'The installed app still uses PrivacyGuard running on this computer, so your files never leave it. A phone can install PrivacyGuard only when it opens it from a server it can reach over HTTPS.'}
         </p>
       </Dialog>
     </>

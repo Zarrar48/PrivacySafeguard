@@ -72,6 +72,7 @@ class OutputSummary:
     encrypted_columns: tuple[str, ...]
     file_expires_at: datetime
     neutralized_cells: int
+    key_saved: bool = True
 
 
 def _encryption(output: OutputSummary) -> dict[str, Any]:
@@ -85,7 +86,7 @@ def _encryption(output: OutputSummary) -> dict[str, Any]:
             for key in output.keys
         ],
         "encrypted_columns": list(output.encrypted_columns),
-        "key_saved_to_history": bool(output.keys),
+        "key_saved_to_history": bool(output.keys) and output.key_saved,
     }
 
 

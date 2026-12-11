@@ -60,7 +60,7 @@ class DecryptService:
             raise FileTooLarge
         if not file_bytes:
             raise EmptyDataset
-        if key_bytes is None and not use_saved_key:
+        if key_bytes is None and (not use_saved_key or self._settings.hosted):
             raise ValidationFailed
         dataset = self._reader.read(file_bytes, file_format, None).dataset
         needed = key_ids_in(dataset)

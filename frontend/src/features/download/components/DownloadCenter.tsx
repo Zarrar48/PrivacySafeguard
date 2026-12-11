@@ -10,6 +10,7 @@ import { Stamp } from '@/components/ui/Stamp';
 import { currentLock } from '@/features/vault';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { FORMAT_LABEL, LEVEL_LABEL } from '@/lib/labels';
+import { isHosted } from '@/lib/hosting';
 import type { DownloadLink, ProcessEncryptResponse } from '@/types/api';
 
 import { useDownload, useKeyText, usePurge, useStartOver } from '../hooks/useJobs';
@@ -156,7 +157,11 @@ export function DownloadCenter({ result }: { result: ProcessEncryptResponse }) {
         open={confirming}
         onOpenChange={setConfirming}
         title="Purge these files now?"
-        description="The protected file and the audit report are deleted from this computer. The key stays in your key history. Anything you have not downloaded yet is gone."
+        description={
+          isHosted()
+            ? 'The protected file, the audit report and the key are deleted from the server. Keys saved in this browser stay. Anything you have not downloaded yet is gone.'
+            : 'The protected file and the audit report are deleted from this computer. The key stays in your key history. Anything you have not downloaded yet is gone.'
+        }
         footer={
           <>
             <Button

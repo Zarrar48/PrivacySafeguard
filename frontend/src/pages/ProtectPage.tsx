@@ -9,6 +9,7 @@ import { ProtectionPanel } from '@/features/protection';
 import { RiskPanel } from '@/features/risk';
 import { FileDropzone, useSheetPreview } from '@/features/upload';
 import { StepFrame, WorkflowRail, useWorkflow } from '@/features/workflow';
+import { isHosted } from '@/lib/hosting';
 
 function UploadStep() {
   const goTo = useWorkflow((state) => state.goTo);
@@ -16,7 +17,11 @@ function UploadStep() {
   return (
     <StepFrame
       title="Upload a file"
-      description="Choose a CSV, TSV, text or Excel file. It is read on this computer and never sent anywhere else."
+      description={
+        isHosted()
+          ? 'Choose a CSV, TSV, text or Excel file. It goes over HTTPS to the PrivacyGuard server and is deleted within two hours.'
+          : 'Choose a CSV, TSV, text or Excel file. It is read on this computer and never sent anywhere else.'
+      }
       onNext={
         file
           ? () => {

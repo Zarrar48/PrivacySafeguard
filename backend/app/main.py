@@ -10,7 +10,7 @@ from app.api.deps import Container, build_container
 from app.api.docs import mount_docs
 from app.api.error_handlers import register_error_handlers
 from app.api.middleware import BodySizeLimitMiddleware, RequestContextMiddleware
-from app.api.v1.router import api_router
+from app.api.v1.router import build_api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.infrastructure.scheduling import PeriodicSweeper
@@ -62,7 +62,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     register_error_handlers(app)
     app.include_router(health.router)
     mount_docs(app)
-    app.include_router(api_router)
+    app.include_router(build_api_router(settings.hosted))
     return app
 
 
