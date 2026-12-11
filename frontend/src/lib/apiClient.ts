@@ -1,5 +1,7 @@
 import axios, { AxiosError } from 'axios';
 
+import { isHosted } from './hosting';
+
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
@@ -16,6 +18,8 @@ export class ApiError extends Error {
 
 const OFFLINE_MESSAGE =
   'Cannot reach the PrivacyGuard backend. Start it with "npm run dev" and try again.';
+const HOSTED_OFFLINE_MESSAGE =
+  'Cannot reach the PrivacyGuard server. Check your connection and try again in a minute.';
 const GENERIC_MESSAGE = 'Something went wrong. Try again.';
 
 interface Envelope {
@@ -36,7 +40,8 @@ export async function toApiError(error: unknown): Promise<ApiError> {
   if (error instanceof ApiError) return error;
   if (error instanceof AxiosError) {
     if (!error.response) {
-      return new ApiError('network_error', OFFLINE_MESSAGE, 0, null);
+      const message = isHosted() ? HOSTED_OFFLINE_MESSAGE : OFFLINE_MESSAGE;
+      return new ApiError('network_error', message, 0, null);
     }
     const { error: body } = await readEnvelope(error.response.data);
     return new ApiError(

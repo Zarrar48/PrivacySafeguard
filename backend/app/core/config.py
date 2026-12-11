@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     )
 
     env: str = "development"
+    hosted: bool = False
     host: str = "127.0.0.1"
     port: int = Field(8000, ge=1, le=65535)
     storage_dir: Path = Path("../storage")

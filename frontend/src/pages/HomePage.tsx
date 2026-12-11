@@ -1,4 +1,5 @@
 import { HeroDemo, HomeActions, HowItWorks, TrustStrip } from '@/features/landing';
+import { isHosted } from '@/lib/hosting';
 
 export default function HomePage() {
   return (
@@ -10,7 +11,10 @@ export default function HomePage() {
           </h1>
           <p className="max-w-xl text-lg text-muted">
             PrivacyGuard finds personal data in CSV and Excel files, hides what it finds and locks
-            the result with a key. It all runs on your computer.
+            the result with a key.{' '}
+            {isHosted()
+              ? 'Files are deleted from the server automatically, and your keys stay in your browser.'
+              : 'It all runs on your computer.'}
           </p>
           <HomeActions />
         </div>

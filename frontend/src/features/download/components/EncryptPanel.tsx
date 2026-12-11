@@ -6,11 +6,12 @@ import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useWorkflow } from '@/features/workflow';
 import { pluralize } from '@/lib/format';
+import { isHosted } from '@/lib/hosting';
 import { CIPHER_METHODS, METHOD_LABEL } from '@/lib/labels';
 
 import { useProcessEncrypt } from '../hooks/useJobs';
 
-const OUTPUTS = [
+const outputs = () => [
   {
     icon: FileSpreadsheet,
     name: 'Protected file',
@@ -19,7 +20,9 @@ const OUTPUTS = [
   {
     icon: KeyRound,
     name: 'Key (.key)',
-    text: 'One key for each cipher you chose, in one file. It is also saved to your key history on this computer.',
+    text: isHosted()
+      ? 'One key for each cipher you chose, in one file. It is also saved to the key history in this browser.'
+      : 'One key for each cipher you chose, in one file. It is also saved to your key history on this computer.',
   },
   {
     icon: FileCheck2,
@@ -45,7 +48,8 @@ export function EncryptPanel() {
         <p className="text-lg">
           {pluralize(encrypted, 'column')} will be encrypted
           {used.length > 0 ? ` with ${used.map((method) => METHOD_LABEL[method]).join(', ')}` : ''}.
-          This creates the files below and removes the uploaded original from this computer.
+          This creates the files below and removes the uploaded original from{' '}
+          {isHosted() ? 'the server' : 'this computer'}.
         </p>
         {encrypted === 0 && (
           <p className="text-sm text-muted">
@@ -54,7 +58,7 @@ export function EncryptPanel() {
         )}
       </div>
       <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {OUTPUTS.map(({ icon: Icon, name, text }) => (
+        {outputs().map(({ icon: Icon, name, text }) => (
           <li key={name}>
             <Card className="flex h-full flex-col gap-2 p-4">
               <Icon aria-hidden className="size-6" strokeWidth={1.75} />

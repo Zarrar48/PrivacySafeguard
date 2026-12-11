@@ -5,19 +5,9 @@ import { isApiError, type ApiError } from '@/lib/apiClient';
 import { toast } from '@/lib/toast';
 import type { UnlockGrant, VaultStatus } from '@/types/api';
 
-import {
-  addPasskey,
-  getVaultStatus,
-  lockVault,
-  passkeyOptions,
-  setPassword,
-  unlockOptions,
-  unlockWithDevice,
-  unlockWithPassword,
-} from '../api/vault';
-import { ceremonyError, currentLock, deviceSupport, type DeviceSupport } from '../model/device';
+import { vaultStore } from '../api/store';
+import { ceremonyError, deviceSupport, type DeviceSupport } from '../model/device';
 import { activeToken, useVaultSession } from '../model/session';
-import { createCredential, credentialJson, getCredential } from '../model/webauthn';
 
 export const VAULT_KEY = ['vault'];
 export const LOCKED_ON_LEAVE: readonly string[] = ['/history', '/decrypt'];
@@ -39,7 +29,7 @@ export function useVaultStatus() {
   return useQuery<VaultStatus, ApiError>({
     queryKey: [...VAULT_KEY, token],
     queryFn: async () => {
-      const status = await getVaultStatus(token);
+      const status = await vaultStore().status(token);
       if (token && !status.unlocked) useVaultSession.getState().clear();
       return status;
     },
@@ -69,10 +59,7 @@ export function useAddDevice() {
   return useMutation<UnlockGrant, ApiError, { platformOnly: boolean }>({
     mutationFn: async ({ platformOnly }) => {
       try {
-        const ceremony = await passkeyOptions(token, platformOnly);
-        const credential = await createCredential(ceremony.options);
-        const label = platformOnly ? currentLock().name : 'Security key or phone';
-        return await addPasskey(token, ceremony, credentialJson(credential), label);
+        return await vaultStore().addDevice(token, platformOnly);
       } catch (error) {
         throw ceremonyError(error);
       }
@@ -89,9 +76,7 @@ export function useDeviceUnlock() {
   return useMutation<UnlockGrant, ApiError, void>({
     mutationFn: async () => {
       try {
-        const ceremony = await unlockOptions();
-        const credential = await getCredential(ceremony.options);
-        return await unlockWithDevice(ceremony, credentialJson(credential));
+        return await vaultStore().unlockWithDevice();
       } catch (error) {
         throw ceremonyError(error);
       }
@@ -104,7 +89,7 @@ export function useSetPassword() {
   const token = useVaultToken();
   const granted = useGranted();
   return useMutation<UnlockGrant, ApiError, string>({
-    mutationFn: (password) => setPassword(token, password),
+    mutationFn: (password) => vaultStore().setPassword(token, password),
     onSuccess: (result) => {
       granted(result);
       toast.success('Password saved.');
@@ -115,7 +100,7 @@ export function useSetPassword() {
 export function usePasswordUnlock() {
   const granted = useGranted();
   return useMutation<UnlockGrant, ApiError, string>({
-    mutationFn: unlockWithPassword,
+    mutationFn: (password) => vaultStore().unlockWithPassword(password),
     onSuccess: granted,
   });
 }
@@ -130,14 +115,17 @@ function forgetUnlock(client: QueryClient): void {
 export function lockSession(client: QueryClient): void {
   const token = activeToken(useVaultSession.getState());
   forgetUnlock(client);
-  if (token) lockVault(token).catch(() => undefined);
+  if (token)
+    vaultStore()
+      .lock(token)
+      .catch(() => undefined);
 }
 
 export function useLock() {
   const token = useVaultToken();
   const client = useQueryClient();
   return useMutation<void, ApiError, void>({
-    mutationFn: () => (token ? lockVault(token) : Promise.resolve()),
+    mutationFn: () => (token ? vaultStore().lock(token) : Promise.resolve()),
     onSettled: () => {
       forgetUnlock(client);
     },

@@ -60,6 +60,7 @@ class ProcessResult:
     protected_size: int
     key_size: int | None
     audit_size: int
+    key_saved: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -15,6 +15,7 @@ import type { ApiError } from '@/lib/apiClient';
 import { downloadFromApi } from '@/lib/download';
 import { formatCount, pluralize } from '@/lib/format';
 import { TABLE_ACCEPT, TABLE_EXTENSIONS, TABLE_TYPE_ERROR } from '@/lib/formats';
+import { isHosted } from '@/lib/hosting';
 import { toast } from '@/lib/toast';
 import type { DecryptResponse } from '@/types/api';
 
@@ -263,7 +264,10 @@ export function DecryptPanel() {
       </div>
       <p className="max-w-prose text-sm text-muted">
         Decryption restores the encrypted columns to their original values and keeps the file
-        format. Nothing is uploaded anywhere except to the PrivacyGuard backend on this computer.
+        format.{' '}
+        {isHosted()
+          ? 'The file goes over HTTPS to the PrivacyGuard server only, and the result is deleted after you download it.'
+          : 'Nothing is uploaded anywhere except to the PrivacyGuard backend on this computer.'}
       </p>
     </div>
   );

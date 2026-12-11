@@ -35,8 +35,10 @@ curl http://localhost:8000/health
 ```
 
 ```json
-{ "status": "ok", "version": "1.0.0" }
+{ "status": "ok", "version": "1.0.0", "mode": "local" }
 ```
+
+`mode` is `hosted` when `PG_HOSTED=true`. A hosted server has no key history routes, refuses `use_saved_key`, and deletes a job's keys with the job.
 
 ## Upload
 
@@ -176,7 +178,7 @@ curl -F "file=@sample.encrypted.csv" -F "use_saved_key=true" \
   -H "Authorization: Bearer UNLOCK_TOKEN" http://localhost:8000/api/v1/decrypt
 ```
 
-The file can be `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xls`, up to `PG_MAX_DECRYPT_MB`. The key can be the whole `.key` file, or a single key on its own (a Fernet key, an RSA private key in PEM, four hex digits for S-AES, a 16-character Vigenère key or a 62-character substitution alphabet), up to 16 KiB. Each token names its key id and cipher, and a key only opens tokens of its own cipher. With `use_saved_key=true` the keys whose ids appear in the file's tokens are taken from the key history, which needs an unlocked session. Response:
+The file can be `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xls`, up to `PG_MAX_DECRYPT_MB`. The key can be the whole `.key` file, or a single key on its own (a Fernet key, an RSA private key in PEM, four hex digits for S-AES, a 16-character Vigenère key or a 62-character substitution alphabet), up to 1 MiB. Each token names its key id and cipher, and a key only opens tokens of its own cipher. With `use_saved_key=true` the keys whose ids appear in the file's tokens are taken from the key history, which needs an unlocked session. Response:
 
 ```json
 {
@@ -197,7 +199,7 @@ Encrypted cells get their original values back and every other cell is kept as i
 
 ## Key history and unlock
 
-The key history needs an unlocked session. Unlocking returns `{ "token": "…", "expires_at": "…" }`; send the token as `Authorization: Bearer TOKEN`. Sessions last `PG_UNLOCK_MINUTES` and are kept in memory.
+These routes exist only when `PG_HOSTED` is off; a hosted build keeps the history in the browser. The key history needs an unlocked session. Unlocking returns `{ "token": "…", "expires_at": "…" }`; send the token as `Authorization: Bearer TOKEN`. Sessions last `PG_UNLOCK_MINUTES` and are kept in memory.
 
 | Method and path | Purpose |
 |---|---|

@@ -145,6 +145,10 @@ sequenceDiagram
 
 The token lives only in browser memory and as a SHA-256 digest in the backend's memory. Leaving `/history` or `/decrypt` ends the session on both sides. See D-033 to D-035 and D-042.
 
+### Hosted mode
+
+`PG_HOSTED=true` leaves the vault and history routers out of `build_api_router`. Encryption still stores a job's keys in the history store so the `.key` download works, and `JobService.purge` and the sweeper delete them with the job. A `VITE_HOSTED=true` build swaps the vault store in `features/vault/api/store.ts` for `BrowserVault` (`features/vault/model/browserVault.ts`), which keeps sealed entries in IndexedDB; the History page, the saved-key decrypt option and the first-run lock prompt use it without other changes. See [DEPLOY.md](DEPLOY.md).
+
 ## Frontend
 
 Feature-sliced and component-based, enforced by `eslint-plugin-boundaries`.
@@ -170,4 +174,4 @@ flowchart TB
 
 ## Expiry
 
-A sweeper starts with the app, runs once at startup and then every 60 seconds. Uploads and job files expire after `PG_FILE_TTL_MINUTES` (120). Expired items keep a small tombstone for 24 hours so the API can answer `410 expired` instead of `404`. The sweeper never touches the key history.
+A sweeper starts with the app, runs once at startup and then every 60 seconds. Uploads and job files expire after `PG_FILE_TTL_MINUTES` (120). Expired items keep a small tombstone for 24 hours so the API can answer `410 expired` instead of `404`. The sweeper never touches the key history, except to delete an expired job's keys in hosted mode.

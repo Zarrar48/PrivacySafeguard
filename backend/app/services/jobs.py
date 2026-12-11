@@ -30,11 +30,14 @@ class JobService:
         jobs: JobRepository,
         history: HistoryRepository,
         clock: Clock,
+        *,
+        keep_keys: bool = True,
     ) -> None:
         self._files = files
         self._jobs = jobs
         self._history = history
         self._clock = clock
+        self._keep_keys = keep_keys
 
     # --- Lookup ---
     def get(self, job_id: str) -> Job:
@@ -93,4 +96,6 @@ class JobService:
         if self._jobs.get(job_id) is None:
             raise JobNotFound
         self._files.delete_outputs(job_id)
+        if not self._keep_keys:
+            self._history.delete(job_id)
         self._jobs.delete(job_id)

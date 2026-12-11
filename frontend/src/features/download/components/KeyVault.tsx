@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { useCopy } from '@/hooks/useCopy';
 import { METHOD_LABEL } from '@/lib/labels';
+import { isHosted } from '@/lib/hosting';
 import { toast } from '@/lib/toast';
 import type { KeyInfo } from '@/types/api';
 
@@ -118,7 +119,9 @@ export function KeyVault({
             <Link to="/history" className="font-semibold underline">
               key history
             </Link>
-            . It never expires; unlock with {lockName} to get it again.
+            {isHosted()
+              ? ' in this browser. Unlock it on this device to get the key again.'
+              : `. It never expires; unlock with ${lockName} to get it again.`}
           </span>
         </p>
       )}

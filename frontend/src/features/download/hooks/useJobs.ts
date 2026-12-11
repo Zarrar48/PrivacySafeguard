@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { buildProtectRequest, useWorkflow } from '@/features/workflow';
 import type { ApiError } from '@/lib/apiClient';
 import { downloadFromApi, saveBlob } from '@/lib/download';
+import { isHosted } from '@/lib/hosting';
 import { toast } from '@/lib/toast';
 import type { ProcessEncryptResponse } from '@/types/api';
 
-import { fetchKey, processEncrypt, purgeJob } from '../api/jobs';
+import { fetchKey, processEncrypt, purgeJob, rememberKeys } from '../api/jobs';
 
 export const PROCESS_KEY = ['process'];
 
@@ -14,10 +15,12 @@ export function useProcessEncrypt() {
   const setResult = useWorkflow((state) => state.setResult);
   return useMutation<ProcessEncryptResponse, ApiError, void>({
     mutationKey: PROCESS_KEY,
-    mutationFn: () => {
+    mutationFn: async () => {
       const state = useWorkflow.getState();
       if (!state.file) throw new Error('No file is loaded.');
-      return processEncrypt(state.file.file_id, buildProtectRequest(state));
+      const result = await processEncrypt(state.file.file_id, buildProtectRequest(state));
+      if (!isHosted()) return result;
+      return { ...result, key_saved: await rememberKeys(result, state.file.filename) };
     },
     onSuccess: setResult,
   });

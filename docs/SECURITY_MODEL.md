@@ -46,7 +46,9 @@ PrivacyGuard is a **single-user, local tool**. It has no login and no accounts; 
 
 **Expiry.** Uploads and job files are deleted automatically (120 minutes by default), at startup and every minute. Jobs can be purged immediately. Keys in the history stay until you delete them.
 
-**Rate limiting.** Upload, decrypt, unlock and history routes are limited per client address (60 per minute by default), without trusting forwarding headers.
+**Hosted mode.** With `PG_HOSTED=true` (see [DEPLOY.md](DEPLOY.md)) files reach the server over HTTPS, and a job's keys are deleted with the job. Each browser keeps its own history in IndexedDB: entries are sealed with AES-256-GCM keys wrapped to a vault RSA-OAEP 3072 key, whose private key is sealed by a password (PBKDF2-SHA256, 600,000 iterations) or a device lock (WebAuthn PRF and HKDF-SHA256). Browser storage alone reveals no key, file name or column. Anyone with the link can use the server, the page's Content-Security-Policy allows connections only to itself and the API, and the backend is reachable only through Caddy.
+
+**Rate limiting.** Upload, decrypt, unlock and history routes are limited per client address (60 per minute by default). The local setup does not trust forwarding headers; the hosted setup trusts them from Caddy only.
 
 ## What it does not protect
 

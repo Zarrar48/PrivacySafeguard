@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Dropzone } from '@/components/ui/Dropzone';
 import { TABLE_ACCEPT, TABLE_EXTENSIONS, TABLE_TYPE_ERROR } from '@/lib/formats';
+import { isHosted } from '@/lib/hosting';
 import type { FileSummary } from '@/types/api';
 
 import { useUpload } from '../hooks/useUpload';
@@ -22,7 +23,7 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
     <div className="flex flex-col gap-4">
       <Dropzone
         label="Drop a file here"
-        description={`${TABLE_EXTENSIONS}, up to ${String(MAX_UPLOAD_MB)} MB. The file stays on this computer.`}
+        description={`${TABLE_EXTENSIONS}, up to ${String(MAX_UPLOAD_MB)} MB. ${isHosted() ? 'It is sent over HTTPS to the PrivacyGuard server only.' : 'The file stays on this computer.'}`}
         accept={TABLE_ACCEPT}
         maxBytes={MAX_UPLOAD_MB * 1024 * 1024}
         file={file}
