@@ -23,8 +23,15 @@ def dataset(fmt: FileFormat, sheet: str | None = None, delimiter: str | None = N
     return Dataset(("name", "note"), data, fmt, sheet, delimiter)
 
 
-def plan(*guarded: str, original: bytes | None = None) -> WritePlan:
-    return WritePlan(original=original, changed=frozenset(guarded), guarded=frozenset(guarded))
+def plan(
+    *guarded: str, original: bytes | None = None, selected_sheet_only: bool = False
+) -> WritePlan:
+    return WritePlan(
+        original=original,
+        changed=frozenset(guarded),
+        guarded=frozenset(guarded),
+        selected_sheet_only=selected_sheet_only,
+    )
 
 
 # --- Delimited text ---
@@ -104,7 +111,9 @@ def test_header_names_are_kept() -> None:
 
 
 # --- Workbooks ---
-def source_workbook() -> bytes:
+def source_workbook(
+    extra_sheet_state: str = "visible", selected_sheet_state: str = "visible"
+) -> bytes:
     workbook = Workbook()
     people = workbook.active
     assert people is not None
@@ -116,19 +125,35 @@ def source_workbook() -> bytes:
     people["C2"].number_format = "dd/mm/yyyy"
     notes = workbook.create_sheet("Notes")
     notes.append(["Synthetic data only", 42])
+    notes.sheet_state = extra_sheet_state
+    people.sheet_state = selected_sheet_state
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
 
 
-def test_workbooks_are_edited_in_place() -> None:
-    original = source_workbook()
+@pytest.mark.parametrize(
+    ("extra_sheet_state", "selected_sheet_state"),
+    [
+        ("visible", "visible"),
+        ("hidden", "visible"),
+        ("veryHidden", "visible"),
+        ("visible", "hidden"),
+        ("visible", "veryHidden"),
+    ],
+)
+def test_protected_workbooks_keep_only_the_selected_sheet(
+    extra_sheet_state: str, selected_sheet_state: str
+) -> None:
+    original = source_workbook(extra_sheet_state, selected_sheet_state)
     read = READER.read(original, FileFormat.XLSX, "People").dataset
     sealed = read.with_columns({"cnic": ["PG1.token-a", "=risky"]})
-    written = WRITER.write(sealed, plan("cnic", original=original))
+    written = WRITER.write(sealed, plan("cnic", original=original, selected_sheet_only=True))
     workbook = load_workbook(io.BytesIO(written.data))
     people = workbook["People"]
-    assert workbook.sheetnames == ["People", "Notes"]
+    assert workbook.sheetnames == ["People"]
+    assert people.sheet_state == "visible"
+    assert workbook.active is people
     assert people["B2"].value == "PG1.token-a"
     assert people["B3"].value == "=risky"
     assert people["B3"].data_type == "s"
@@ -137,15 +162,17 @@ def test_workbooks_are_edited_in_place() -> None:
     assert people["C2"].number_format == "dd/mm/yyyy"
     assert people["D2"].value == 120000
     assert people["D3"].value == 95000.5
-    assert workbook["Notes"]["B1"].value == 42
     assert written.neutralized_cells == 1
 
 
-def test_restored_cells_get_their_types_back() -> None:
+def test_plain_rewrite_preserves_other_sheets_and_restores_types() -> None:
     original = source_workbook()
     read = READER.read(original, FileFormat.XLSX, "People").dataset
     written = WRITER.write(read, WritePlan(original=original, changed=frozenset(read.columns)))
-    people = load_workbook(io.BytesIO(written.data))["People"]
+    workbook = load_workbook(io.BytesIO(written.data))
+    assert workbook.sheetnames == ["People", "Notes"]
+    assert workbook["Notes"]["B1"].value == 42
+    people = workbook["People"]
     assert people["C3"].value == datetime(2023, 7, 15)
     assert people["D2"].value == 120000
     assert people["B2"].value == "35202-1234567-1"
@@ -164,7 +191,7 @@ def test_merged_cells_fall_back_to_a_new_workbook() -> None:
     workbook.save(buffer)
     read = READER.read(buffer.getvalue(), FileFormat.XLSX, "S").dataset
     changed = read.with_columns({"a": ["PG1.x", "PG1.y"]})
-    written = WRITER.write(changed, plan("a", original=buffer.getvalue()))
+    written = WRITER.write(changed, plan("a", original=buffer.getvalue(), selected_sheet_only=True))
     rebuilt = load_workbook(io.BytesIO(written.data))
     assert rebuilt.sheetnames == ["S"]
     assert [cell.value for cell in rebuilt["S"]["A"]] == ["a", "PG1.x", "PG1.y"]

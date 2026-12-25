@@ -113,7 +113,7 @@ protected file        the upload's format: .csv, .tsv, .txt or .xlsx (.xls becom
                             "keys": [{"algorithm", "key_id", "key"}, ...]}
 ```
 
-Empty cells stay empty. Every other column keeps its values; `.xlsx` files are edited in place so other sheets, styles and types survive. Decryption reads the cipher and key id from each token, so a saved key is found without asking which file it belongs to, and a key never opens a token of another cipher. A single bare key and an older raw Fernet key are accepted too. See [DECISIONS.md](DECISIONS.md) D-029, D-030 and D-036 to D-041.
+Empty cells stay empty. Every other column keeps its values. Protected Excel exports contain only the sheet selected for analysis; all other sheets, including hidden sheets, are omitted, and the selected sheet is made visible. The `.xlsx` rewrite path preserves the selected sheet's styles and types; plain rewrites used by decryption retain other sheets. Decryption reads the cipher and key id from each token, so a saved key is found without asking which file it belongs to, and a key never opens a token of another cipher. A single bare key and an older raw Fernet key are accepted too. See [DECISIONS.md](DECISIONS.md) D-029, D-030 and D-036 to D-041.
 
 ## Key history and unlock
 

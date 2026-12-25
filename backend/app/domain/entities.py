@@ -68,6 +68,7 @@ class WritePlan:
     original: bytes | None = None
     changed: frozenset[str] = frozenset()
     guarded: frozenset[str] = frozenset()
+    selected_sheet_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)

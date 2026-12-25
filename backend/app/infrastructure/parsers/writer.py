@@ -178,6 +178,12 @@ class TabularWriter:
                 if value == "" and cell.value in (None, ""):
                     continue
                 self._assign(cell, name, value, guard)
+        if plan.selected_sheet_only:
+            for name in workbook.sheetnames:
+                if name != dataset.sheet:
+                    workbook.remove(workbook[name])
+            sheet.sheet_state = "visible"
+            workbook.active = sheet
         buffer = io.BytesIO()
         workbook.save(buffer)
         return WrittenDataset(

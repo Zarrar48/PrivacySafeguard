@@ -305,7 +305,27 @@ def test_a_single_cipher_file_opens_with_its_bare_key(
     assert rows_of(client.get(body["download"]["url"]).content) == rows_of(sample_csv_bytes)
 
 
-def test_xlsx_round_trip_keeps_every_sheet_and_type(
+@pytest.mark.parametrize("extra_sheet_state", ["visible", "hidden", "veryHidden"])
+def test_protected_download_contains_only_the_analyzed_sheet(
+    client: TestClient, sample_xlsx_bytes: bytes, extra_sheet_state: str
+) -> None:
+    workbook = load_workbook(io.BytesIO(sample_xlsx_bytes))
+    extra = workbook.create_sheet("Unreviewed", 0)
+    extra.append(["name", "cnic"])
+    extra.append(["Synthetic Person", "35202-1234567-1"])
+    extra.sheet_state = extra_sheet_state
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    job = process(client, buffer.getvalue(), "sample.xlsx", sheet="Students")
+    response = client.get(job["downloads"]["protected"]["url"])
+    assert response.status_code == 200
+    protected = load_workbook(io.BytesIO(response.content))
+    assert protected.sheetnames == ["Students"]
+    assert protected["Students"].sheet_state == "visible"
+    assert TOKEN.fullmatch(str(protected["Students"]["A2"].value))
+
+
+def test_xlsx_round_trip_keeps_selected_sheet_and_types(
     client: TestClient, sample_xlsx_bytes: bytes
 ) -> None:
     job = process(client, sample_xlsx_bytes, "sample.xlsx", sheet="Students")
@@ -313,15 +333,15 @@ def test_xlsx_round_trip_keeps_every_sheet_and_type(
     protected, key, _ = fetch(client, job)
     encrypted_book = load_workbook(io.BytesIO(protected))
     original_book = load_workbook(io.BytesIO(sample_xlsx_bytes))
-    assert encrypted_book.sheetnames == original_book.sheetnames
+    assert encrypted_book.sheetnames == ["Students"]
     assert TOKEN.fullmatch(str(encrypted_book["Students"]["A2"].value))
     body = decrypt(client, protected, key, name="sample.encrypted.xlsx").json()
     assert body["format"] == "xlsx"
     assert body["filename"] == "sample.decrypted.xlsx"
     restored = load_workbook(io.BytesIO(client.get(body["download"]["url"]).content))
-    for name in original_book.sheetnames:
-        expected = list(original_book[name].iter_rows(values_only=True))
-        assert list(restored[name].iter_rows(values_only=True)) == expected
+    assert restored.sheetnames == ["Students"]
+    expected = list(original_book["Students"].iter_rows(values_only=True))
+    assert list(restored["Students"].iter_rows(values_only=True)) == expected
 
 
 def test_xlsx_with_classical_and_rsa_ciphers_restores_types(
