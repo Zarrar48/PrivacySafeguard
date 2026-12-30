@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 
+import { RouteErrorBoundary } from '@/components/feedback/RouteErrorBoundary';
 import { Skeleton } from '@/components/feedback/Skeleton';
 
 const HomePage = lazy(() => import('@/pages/HomePage'));
@@ -20,16 +21,19 @@ function PageFallback() {
 }
 
 export function AppRoutes() {
+  const { pathname } = useLocation();
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/protect" element={<ProtectPage />} />
-        <Route path="/decrypt" element={<DecryptPage />} />
-        <Route path="/history" element={<HistoryPage />} />
-        {KitPage && <Route path="/__kit" element={<KitPage />} />}
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </Suspense>
+    <RouteErrorBoundary key={pathname}>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/protect" element={<ProtectPage />} />
+          <Route path="/decrypt" element={<DecryptPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          {KitPage && <Route path="/__kit" element={<KitPage />} />}
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    </RouteErrorBoundary>
   );
 }
