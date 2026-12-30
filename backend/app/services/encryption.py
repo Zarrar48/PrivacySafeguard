@@ -70,7 +70,9 @@ class ProcessEncryptService:
         encrypted_columns = outcome.result.encrypted_columns
         written = self._writer.write(
             outcome.result.dataset,
-            WritePlan(original=original, changed=frozenset(encrypted_columns)),
+            WritePlan(
+                original=original, changed=frozenset(encrypted_columns), selected_sheet_only=True
+            ),
         )
         keys = sealer.keys
         now = self._clock.now()

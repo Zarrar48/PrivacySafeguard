@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import HistoryServiceDep, VaultTokenDep
+from app.api.rate_limit import enforce_rate_limit
 from app.api.responses import download_response
 from app.api.v1.mappers import history_out
 from app.api.v1.schemas.vault import HistoryOut
 
-router = APIRouter(prefix="/history", tags=["history"])
+router = APIRouter(prefix="/history", tags=["history"], dependencies=[Depends(enforce_rate_limit)])
 
 
 @router.get("", summary="Every encryption, newest first (unlock first)")

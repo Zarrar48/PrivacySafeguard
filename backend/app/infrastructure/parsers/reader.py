@@ -33,13 +33,19 @@ BINARY_PROBE_BYTES = 65536
 def clean_column_names(raw_names: list[object]) -> tuple[str, ...]:
     names: list[str] = []
     seen: dict[str, int] = {}
+    assigned: set[str] = set()
     for index, raw in enumerate(raw_names):
         name = str(raw).strip()
         if not name or name.startswith("Unnamed:"):
             name = f"column_{index + 1}"
         count = seen.get(name, 0) + 1
+        candidate = name if count == 1 else f"{name}_{count}"
+        while candidate in assigned:
+            count += 1
+            candidate = f"{name}_{count}"
         seen[name] = count
-        names.append(name if count == 1 else f"{name}_{count}")
+        assigned.add(candidate)
+        names.append(candidate)
     return tuple(names)
 
 

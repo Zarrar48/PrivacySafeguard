@@ -48,7 +48,11 @@ async def upload_file(
     return preview_to_summary(result)
 
 
-@router.get("/{file_id}/preview", summary="Preview a file or another sheet")
+@router.get(
+    "/{file_id}/preview",
+    summary="Preview a file or another sheet",
+    dependencies=[Depends(enforce_rate_limit)],
+)
 async def preview_file(
     file_id: str,
     service: UploadServiceDep,
@@ -59,7 +63,11 @@ async def preview_file(
     return preview_to_summary(result)
 
 
-@router.post("/{file_id}/analyze", summary="Detect sensitive data and score the risk")
+@router.post(
+    "/{file_id}/analyze",
+    summary="Detect sensitive data and score the risk",
+    dependencies=[Depends(enforce_rate_limit)],
+)
 async def analyze_file(
     file_id: str,
     service: AnalyzeServiceDep,
@@ -72,6 +80,7 @@ async def analyze_file(
 @router.post(
     "/{file_id}/protect-preview",
     summary="Preview protected rows and the projected risk",
+    dependencies=[Depends(enforce_rate_limit)],
 )
 async def protect_preview(
     file_id: str,
@@ -85,6 +94,7 @@ async def protect_preview(
 @router.post(
     "/{file_id}/process-encrypt",
     summary="Detect, protect and encrypt a file",
+    dependencies=[Depends(enforce_rate_limit)],
 )
 async def process_encrypt(
     file_id: str,

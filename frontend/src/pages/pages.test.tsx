@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppShell } from '@/components/layout/AppShell';
 import { useWorkflow } from '@/features/workflow';
 import { api } from '@/lib/apiClient';
 import { makeAnalysis, makeFile, makeResult } from '@/test/factories';
@@ -14,6 +15,39 @@ import ProtectPage from './ProtectPage';
 
 beforeEach(() => {
   useWorkflow.getState().reset();
+});
+
+afterEach(() => {
+  vi.doUnmock('@/pages/HistoryPage');
+});
+
+describe('Failed route loading', () => {
+  it('keeps the shell usable and opens another page after a lazy route fails', async () => {
+    const internalError = 'Failed to fetch dynamically imported module: /assets/private-chunk.js';
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.doMock('@/pages/HistoryPage', () => {
+      throw new Error(internalError);
+    });
+    const { AppRoutes } = await import('@/app/router');
+    renderWithProviders(
+      <AppShell>
+        <AppRoutes />
+      </AppShell>,
+      '/history',
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('The page could not be loaded');
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeEnabled();
+    expect(document.body).not.toHaveTextContent(internalError);
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Dark theme' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    const navigation = screen.getByRole('navigation', { name: 'Primary' });
+    await userEvent.click(within(navigation).getByRole('link', { name: 'Home' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Share the data. Not the identities.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
 
 describe('HomePage', () => {
