@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from itertools import islice
 
 from app.domain.entities import ColumnProfile, Dataset
 
@@ -35,7 +36,11 @@ def _is_date(value: str) -> bool:
 
 # --- Inference ---
 def infer_dtype(values: list[str]) -> str:
-    sample = non_empty(values)[:DTYPE_SAMPLE_SIZE]
+    sample = list(islice((value for value in values if value.strip()), DTYPE_SAMPLE_SIZE))
+    return _infer_sample(sample)
+
+
+def _infer_sample(sample: list[str]) -> str:
     if not sample:
         return "empty"
     if all(_INTEGER.match(value.strip()) for value in sample):
@@ -55,7 +60,7 @@ def profile_columns(dataset: Dataset) -> tuple[ColumnProfile, ...]:
         profiles.append(
             ColumnProfile(
                 name=name,
-                dtype=infer_dtype(values),
+                dtype=_infer_sample(present[:DTYPE_SAMPLE_SIZE]),
                 missing=len(values) - len(present),
                 unique=len(set(present)),
             )
