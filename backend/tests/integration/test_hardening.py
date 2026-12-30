@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -118,6 +119,49 @@ def test_each_client_address_has_its_own_budget(
     first = make_client(rate_limit_per_minute=1)
     assert first.post("/api/v1/files/upload", files=files).status_code == 201
     assert first.post("/api/v1/files/upload", files=files).status_code == 429
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "service_name", "service_method"),
+    [
+        ("GET", "/files/{file_id}/preview", "uploads", "preview"),
+        ("POST", "/files/{file_id}/analyze", "analysis", "analyze"),
+        ("POST", "/files/{file_id}/protect-preview", "protect_preview", "preview"),
+        ("POST", "/files/{file_id}/process-encrypt", "process", "process"),
+        ("GET", "/history", "history", "entries"),
+        ("GET", "/history/{file_id}/key", "history", "key"),
+        ("DELETE", "/history/{file_id}", "history", "delete"),
+    ],
+)
+def test_rate_limited_routes_do_not_invoke_services(
+    make_client: ClientFactory,
+    sample_csv_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    path: str,
+    service_name: str,
+    service_method: str,
+) -> None:
+    client = make_client(rate_limit_per_minute=1)
+    uploaded = client.post("/api/v1/files/upload", files={"file": ("sample.csv", sample_csv_bytes)})
+    assert uploaded.status_code == 201
+    container = client.app.state.container  # type: ignore[attr-defined]
+    service = getattr(container, service_name)
+    invoke = Mock(side_effect=AssertionError("A rate-limited request reached the service."))
+    monkeypatch.setattr(service, service_method, invoke)
+
+    response = client.request(method, "/api/v1" + path.format(file_id=uploaded.json()["file_id"]))
+
+    assert response.status_code == 429
+    assert response.headers["x-request-id"]
+    assert response.json() == {
+        "error": {
+            "code": "rate_limited",
+            "message": "Too many requests. Please wait a moment and try again.",
+            "request_id": response.headers["x-request-id"],
+        }
+    }
+    invoke.assert_not_called()
 
 
 # --- Body size ---
