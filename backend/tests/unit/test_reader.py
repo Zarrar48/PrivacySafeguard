@@ -2,6 +2,7 @@ import io
 import zipfile
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from openpyxl import Workbook
 
@@ -14,6 +15,7 @@ from app.domain.errors import (
     SheetNotFound,
 )
 from app.infrastructure.parsers import TabularReader
+from app.infrastructure.parsers.reader import frame_to_dataset
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -32,6 +34,38 @@ def workbook_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+# --- Column names ---
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        (["name", "age", "a_2"], ("name", "age", "a_2")),
+        (["a", "a"], ("a", "a_2")),
+        (["a", " a "], ("a", "a_2")),
+        (["a", "a", "a_2"], ("a", "a_2", "a_2_2")),
+        (["a", "a_2", "a"], ("a", "a_2", "a_3")),
+        (["a", "a", "a_2", "a_2"], ("a", "a_2", "a_2_2", "a_2_3")),
+        (["", "column_1"], ("column_1", "column_1_2")),
+        (["column_2", ""], ("column_2", "column_2_2")),
+        (["column_2_2", "", "column_2"], ("column_2_2", "column_2", "column_2_3")),
+        (["Unnamed: 0", "column_1"], ("column_1", "column_1_2")),
+    ],
+)
+def test_normalized_headers_preserve_every_source_column(
+    headers: list[str], expected: tuple[str, ...]
+) -> None:
+    rows = [[f"first-{index}" for index in range(len(headers))]]
+    rows.append([f"00{index}" for index in range(len(headers))])
+    frame = pd.DataFrame(rows, columns=headers)
+
+    dataset = frame_to_dataset(frame, FileFormat.CSV, None)
+
+    assert dataset.columns == expected
+    assert len(dataset.data) == len(headers)
+    assert dataset.rows() == rows
+    for index, name in enumerate(expected):
+        assert dataset.column(name) == [row[index] for row in rows]
 
 
 # --- CSV ---
@@ -82,11 +116,27 @@ def test_detects_delimiter(delimiter: str) -> None:
 def test_names_blank_and_duplicate_headers() -> None:
     dataset = reader().read(b"a,,a,\n1,2,3,4\n", FileFormat.CSV, None).dataset
     assert dataset.columns == ("a", "column_2", "a.1", "column_4")
+    assert dataset.rows() == [["1", "2", "3", "4"]]
 
 
-def test_deduplicates_headers_that_collide_after_trimming() -> None:
-    dataset = reader().read(b"a, a\n1,2\n", FileFormat.CSV, None).dataset
-    assert dataset.columns == ("a", "a_2")
+@pytest.mark.parametrize(
+    ("payload", "expected", "rows"),
+    [
+        (b"a, a\n1,2\n", ("a", "a_2"), [["1", "2"]]),
+        (b"a, a ,a_2\n1,2,3\n", ("a", "a_2", "a_2_2"), [["1", "2", "3"]]),
+        (
+            b"column_2_2,,column_2\n1,2,3\n",
+            ("column_2_2", "column_2", "column_2_3"),
+            [["1", "2", "3"]],
+        ),
+    ],
+)
+def test_deduplicates_normalized_headers_without_losing_values(
+    payload: bytes, expected: tuple[str, ...], rows: list[list[str]]
+) -> None:
+    dataset = reader().read(payload, FileFormat.CSV, None).dataset
+    assert dataset.columns == expected
+    assert dataset.rows() == rows
 
 
 @pytest.mark.parametrize(
